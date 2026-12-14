@@ -337,6 +337,12 @@ export function summarizeRecovery(rows: DailyRecovery[]): RecoverySummary {
 }
 
 /** Local time as exported by Strong ('2026-10-30 18:05:00') in the device's time zone. */
+function parseUtcTime(text: string): number {
+  const m = text.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?/);
+  if (!m) return NaN;
+  return Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], m[6] ? +m[6] : 0);
+}
+
 function parseLocalTime(text: string): number {
   const m = text.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?/);
   if (!m) return NaN;
@@ -349,9 +355,10 @@ function parseLocalTime(text: string): number {
  * with enough working sets therefore counts anyway, with its length estimated from the sets.
  */
 export function strongToRaw(s: StrongSession): RawSession | null {
-  const startMs = parseLocalTime(s.startedAt);
+  // With the export's time zone, the exact moment; otherwise the phone's local time.
+  const startMs = s.utcOffsetMin !== undefined ? parseUtcTime(s.startedAt) - s.utcOffsetMin * MIN_MS : parseLocalTime(s.startedAt);
   if (Number.isNaN(startMs)) return null;
-  const working = s.sets.filter((x) => !x.warmup).length;
+  const working = s.sets.filter((x) => !x.warmup && x.reps > 0).length;
   const estimated = s.durationMin < CONFIG.minCreditedMinutes && working >= CONFIG.ingest.strongMinWorkingSets;
   const minutes = estimated ? Math.max(CONFIG.minCreditedMinutes, Math.ceil(working * CONFIG.ingest.strongMinutesPerSet)) : Math.max(s.durationMin, 1);
   return {

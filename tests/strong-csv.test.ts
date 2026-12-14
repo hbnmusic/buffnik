@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseStrongCsv, parseDurationMin, detectDelimiter } from '../src/data/strongCsv';
+import { looksLikeStrongCsv, parseStrongCsv, parseDurationMin, detectDelimiter } from '../src/data/strongCsv';
 
 const CSV = [
   'Date,Workout Name,Duration,Exercise Name,Set Order,Weight,Reps,Distance,Seconds,Notes,Workout Notes,RPE',
@@ -20,7 +20,8 @@ test('strong csv: groups rows into sessions and converts pounds to kg', () => {
   assert.equal(push.name, 'Push, Day A');
   assert.equal(push.date, '2026-10-28');
   assert.equal(push.durationMin, 65);
-  assert.equal(push.sets.length, 3); // rowing row has no reps
+  assert.equal(push.sets.filter((x) => x.reps > 0).length, 3);
+  assert.ok(push.sets.some((x) => x.reps === 0 && (x.seconds ?? 0) > 0), 'the rowing row is kept as a timed set');
   assert.equal(push.sets[0].warmup, true);
   assert.equal(push.sets[1].weightKg, 83.91);
   assert.equal(sessions[1].durationMin, 45);
@@ -81,4 +82,28 @@ test('strong csv: bare numbers and clock durations', () => {
   assert.equal(parseDurationMin('45'), 45); // no hint: small numbers are minutes
   assert.equal(parseDurationMin('2700'), 45); // no hint: large numbers are seconds
   assert.equal(parseDurationMin('1:05:00'), 65);
+});
+
+test('strong csv: the newer export (Exercise, Set, Timezone, Workout Duration (s), Distance (ft))', () => {
+  const csv = [
+    'Date,Timezone,Workout,Workout Duration (s),Group,Exercise,Set,Weight (lb),Reps,RPE,Distance (ft),Duration (s),Rest Timer (s),Workout Notes,Exercise Notes',
+    '2026-11-13 17:50:36,America/New_York (-05:00),Afternoon Workout,3092,,Stairmaster,1,,,,0,300,120,,',
+    '2026-11-13 17:50:36,America/New_York (-05:00),Afternoon Workout,3092,,Pull Up (Assisted),1,-70,6,,,,120,,',
+    '2026-11-13 17:50:36,America/New_York (-05:00),Afternoon Workout,3092,,Seated Leg Curl (Machine),1,55,12,,,,120,,',
+    '2026-11-13 17:50:36,America/New_York (-05:00),Afternoon Workout,3092,,Running,1,,,,5280,600,,,',
+    '2021-05-24 02:18:55,Asia/Tokyo (+09:00) [device],New workout template,1569,,Chest Press (Machine),1,30,5,,,,,,',
+  ].join('\n');
+  assert.equal(looksLikeStrongCsv(csv), true);
+  const r = parseStrongCsv(csv, 'kg');
+  assert.equal(r.unit, 'lb');
+  assert.equal(r.sessions.length, 2);
+  const s = r.sessions[1];
+  assert.equal(s.name, 'Afternoon Workout');
+  assert.equal(s.durationMin, 51.5);
+  assert.equal(s.utcOffsetMin, -300);
+  assert.deepEqual(s.sets[0], { exercise: 'Stairmaster', weightKg: 0, reps: 0, warmup: false, seconds: 300 });
+  assert.deepEqual(s.sets[1], { exercise: 'Pull Up (Assisted)', weightKg: 0, reps: 6, warmup: false, assistKg: 31.751 });
+  assert.equal(s.sets[2].weightKg, 24.95);
+  assert.equal(s.sets[3].distanceKm, 1.609);
+  assert.equal(r.sessions[0].utcOffsetMin, 540);
 });

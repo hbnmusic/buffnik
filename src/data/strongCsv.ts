@@ -23,6 +23,8 @@ export interface StrongSession {
   name: string;
   durationMin: number;
   sets: StrengthSet[];
+  /** Minutes ahead of UTC where the workout happened, when the export says (newer exports have a Timezone column). */
+  utcOffsetMin?: number;
 }
 
 export function detectDelimiter(headerLine: string): ',' | ';' {
@@ -124,17 +126,24 @@ export function parseStrongCsv(text: string, unit: WeightUnit): ParseResult {
   const header = rows[0].map((h) => h.trim().toLowerCase());
   // A column matches by its name, with or without a unit in brackets: "weight" and "weight (kg)".
   const col = (name: string) => header.findIndex((h) => h === name || h.startsWith(`${name} (`) || h.startsWith(`${name}(`));
+  const first = (...names: string[]) => names.map(col).find((i) => i !== -1) ?? -1;
   const iDate = col('date');
-  const iName = col('workout name');
-  const iDur = col('duration');
-  const iEx = col('exercise name');
-  const iOrder = col('set order');
+  const iName = first('workout name', 'workout');
+  // Newer exports: "Workout Duration (s)" for the workout and "Duration (s)" for a timed set. Older: "Duration"
+  // for the workout and "Seconds" for a timed set.
+  const iWorkoutDur = col('workout duration');
+  const iDur = iWorkoutDur !== -1 ? iWorkoutDur : col('duration');
+  const iSetSec = iWorkoutDur !== -1 ? col('duration') : col('seconds');
+  const iEx = first('exercise name', 'exercise');
+  const iOrder = first('set order', 'set');
   const iWeight = col('weight');
   const iReps = col('reps');
+  const iDist = col('distance');
+  const iTz = col('timezone');
   if (iDate === -1 || iEx === -1 || iReps === -1) {
-    throw new Error('This does not look like a Strong export (missing Date, Exercise Name or Reps columns).');
+    throw new Error('This does not look like a Strong export (missing Date, Exercise or Reps columns).');
   }
-
+  const distKm = iDist === -1 ? 0 : kmFactor(header[iDist]);
   const durHeader = iDur === -1 ? '' : header[iDur];
   const durationUnit: DurationNumberUnit = /\(\s*sec|\(\s*s\s*\)/.test(durHeader) ? 'sec' : /\(\s*min/.test(durHeader) ? 'min' : 'auto';
   const weightHeader = iWeight === -1 ? '' : header[iWeight];
@@ -156,19 +165,37 @@ export function parseStrongCsv(text: string, unit: WeightUnit): ParseResult {
     const key = `${startedAt}|${name}`;
     let session = byKey.get(key);
     if (!session) {
-      session = { key, date, startedAt, name, durationMin: iDur === -1 ? 0 : parseDurationMin(r[iDur] ?? '', durationUnit), sets: [] };
+      const offset = iTz === -1 ? undefined : parseUtcOffset(r[iTz] ?? '');
+      session = {
+        key,
+        date,
+        startedAt,
+        name,
+        durationMin: iDur === -1 ? 0 : parseDurationMin(r[iDur] ?? '', durationUnit),
+        sets: [],
+        ...(offset !== undefined ? { utcOffsetMin: offset } : {}),
+      };
       byKey.set(key, session);
     }
 
     const exercise = (r[iEx] ?? '').trim();
+    if (!exercise) continue;
     const reps = Math.round(num(r[iReps]));
-    if (!exercise || reps <= 0) continue; // cardio or empty rows carry no strength set
+    const seconds = iSetSec === -1 ? 0 : Math.round(num(r[iSetSec]));
+    const distanceKm = iDist === -1 ? 0 : Math.round(num(r[iDist]) * distKm * 1000) / 1000;
+    if (reps <= 0 && seconds <= 0) continue; // an empty row
     const order = iOrder === -1 ? '' : (r[iOrder] ?? '').trim().toUpperCase();
+    const weight = num(iWeight === -1 ? '0' : r[iWeight]) * toKg;
     session.sets.push({
       exercise,
-      weightKg: Math.round(num(iWeight === -1 ? '0' : r[iWeight]) * toKg * 100) / 100,
-      reps,
+      // A negative weight is help from an assisted machine: a bodyweight set, with the help kept for charts.
+      weightKg: weight > 0 ? Math.round(weight * 100) / 100 : 0,
+      reps: Math.max(0, reps),
       warmup: order === 'W',
+      ...(order === 'D' ? { tag: 'drop' as const } : order === 'F' ? { tag: 'failure' as const } : {}),
+      ...(weight < 0 ? { assistKg: Math.round(-weight * 1000) / 1000 } : {}),
+      ...(seconds > 0 ? { seconds } : {}),
+      ...(distanceKm > 0 ? { distanceKm } : {}),
     });
   }
 
@@ -178,6 +205,23 @@ export function parseStrongCsv(text: string, unit: WeightUnit): ParseResult {
 
 /** Quick check that shared text or a file is a Strong export, before importing. */
 export function looksLikeStrongCsv(text: string): boolean {
-  const first = text.replace(/^\uFEFF/, '').split(/\r?\n/, 1)[0]?.toLowerCase() ?? '';
-  return first.includes('exercise name') && first.includes('reps') && first.includes('date');
+  const first = text.replace(/^\uFEFF/, '').split(/\r?\n/, 1)[0] ?? '';
+  const cols = first.split(detectDelimiter(first)).map((c) => c.trim().replace(/^"|"$/g, '').toLowerCase().replace(/\s*\(.*\)$/, ''));
+  return cols.includes('date') && cols.includes('reps') && (cols.includes('exercise name') || cols.includes('exercise'));
+}
+
+/** "Asia/Tokyo (+09:00) [device]" or "America/New_York (-05:00)" -> minutes ahead of UTC. */
+export function parseUtcOffset(raw: string): number | undefined {
+  const m = raw.match(/\(([+-])(\d{1,2}):(\d{2})\)/);
+  if (!m) return undefined;
+  return (m[1] === '-' ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3]));
+}
+
+/** A distance column's unit (from its header) to kilometres. */
+function kmFactor(header: string): number {
+  if (/\(\s*ft|feet/.test(header)) return 0.0003048;
+  if (/\(\s*mi/.test(header)) return 1.609344;
+  if (/\(\s*km/.test(header)) return 1;
+  if (/\(\s*m(eters?)?\s*\)/.test(header)) return 0.001;
+  return 0.001; // older exports give metres
 }

@@ -1,5 +1,11 @@
 # Changelog
 
+## Build 18
+- **Strong's newer export imports.** Export Strong Data now produces columns like "Exercise", "Set", "Workout Duration (s)", "Duration (s)", "Distance (ft)" and "Timezone"; Buffnik read only the older "Exercise Name" / "Set Order" layout and said the file was not a Strong export. Both layouts now work. Tested on a real export: 185 workouts from May 2021 to December 2026.
+- Timed and cardio sets from Strong (Stairmaster, walking, rowing) are kept with their time and distance, so they show in charts and history.
+- Assisted sets ("-70 lb") keep the assistance, as with shared workouts.
+- Each workout's time zone from the export is used, so workouts logged while travelling line up with Health Connect.
+
 ## Build 17
 - **Training plan** (Train → Plan): one or more goals with weightings (lose weight, build strength, build muscle, improve cardio, general fitness), focus areas (chest, back, shoulders, arms, core, legs, glutes), sessions a week (any days), minutes a session, and a rotation of sessions (full body, upper, lower, push, pull, legs, arms, core, cardio) suggested from the goals and editable. Written recommendations for sets, reps, rest, progression and cardio follow the goals.
 - **Gyms and equipment:** Equinox, Home, Hotel gym and Outside to start with; edit what each has, add your own.
