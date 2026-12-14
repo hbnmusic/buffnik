@@ -129,12 +129,17 @@ export function WorkoutProvider({ children }: { children: ReactNode }) {
   return <WorkoutContext.Provider value={{ active, ready, start, update, discard, finish }}>{children}</WorkoutContext.Provider>;
 }
 
-/** The current time, updated every `ms`, for running clocks. */
+/** The current time, updated every `ms`, on the boundary (so several clocks on screen tick together). */
 export function useNow(ms = 1000): number {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), ms);
-    return () => clearInterval(id);
+    let id: ReturnType<typeof setTimeout>;
+    const tick = () => {
+      setNow(Date.now());
+      id = setTimeout(tick, ms - (Date.now() % ms) + 5);
+    };
+    id = setTimeout(tick, ms - (Date.now() % ms) + 5);
+    return () => clearTimeout(id);
   }, [ms]);
   return now;
 }

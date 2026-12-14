@@ -4,7 +4,7 @@ import { Alert, Pressable, Text, TextInput, View } from 'react-native';
 
 import { CONFIG, normalizeExercise, type ActivityEvent } from '@/engine';
 import { originLabel } from '@/data/originSummary';
-import { formatTime, newWorkout, workoutFromRoutine, workoutNameFor, type Routine } from '@/data/workoutLog';
+import { newWorkout, workoutFromRoutine, workoutNameFor, type Routine } from '@/data/workoutLog';
 import { useGame } from '@/state/GameProvider';
 import { useNow, useWorkout } from '@/state/WorkoutProvider';
 import { shortDate } from '@/ui/format';
@@ -26,7 +26,7 @@ function exerciseNames(w: ActivityEvent): string[] {
 
 function ActiveCard() {
   const { active } = useWorkout();
-  const now = useNow(1000);
+  const now = useNow(15_000);
   if (!active) return null;
   const done = active.exercises.reduce((n, e) => n + e.sets.filter((x) => x.done).length, 0);
   return (
@@ -34,9 +34,7 @@ function ActiveCard() {
       <Card style={{ borderWidth: 1, borderColor: C.good }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12 }}>
           <Text style={[t.body, { flexShrink: 1 }]}>In progress: {active.name}</Text>
-          <Text importantForAccessibility="no-hide-descendants" style={[t.body, { color: C.good }]}>
-            {formatTime((now - active.startedMs) / 1000)}
-          </Text>
+          <Text style={[t.body, { color: C.good }]}>{Math.max(0, Math.floor((now - active.startedMs) / 60_000))} min</Text>
         </View>
         <Text style={t.small}>
           {done} set{done === 1 ? '' : 's'} ticked · tap to go back to it

@@ -184,14 +184,10 @@ function ExerciseCard({ w, i, previous, onError }: { w: ActiveWorkout; i: number
   );
 }
 
-/** The running workout clock. It redraws itself only, and is hidden from accessibility services so its ticking does not flood them. */
+/** How long the workout has been going, in minutes. It redraws itself only, and rarely. */
 function Clock({ startedMs }: { startedMs: number }) {
-  const now = useNow(1000);
-  return (
-    <Text importantForAccessibility="no-hide-descendants" style={{ color: C.muted, fontSize: 15, fontVariant: ['tabular-nums'] }}>
-      {formatTime((now - startedMs) / 1000)}
-    </Text>
-  );
+  const now = useNow(15_000);
+  return <Text style={{ color: C.muted, fontSize: 15 }}>{Math.max(0, Math.floor((now - startedMs) / 60_000))} min</Text>;
 }
 
 function RestBanner({ w }: { w: ActiveWorkout }) {

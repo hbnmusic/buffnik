@@ -4,10 +4,12 @@
 set -u
 mkdir -p shots
 ui() {
-  adb shell rm -f /sdcard/ui.xml
-  local out
-  out=$(adb shell uiautomator dump /sdcard/ui.xml 2>&1)
-  case "$out" in *ERROR*|*rror*) echo "!!! dump: $out";; esac
+  local out try
+  for try in 1 2 3; do
+    adb shell rm -f /sdcard/ui.xml
+    out=$(adb shell uiautomator dump /sdcard/ui.xml 2>&1)
+    case "$out" in *ERROR*) echo "!!! dump try $try: $out"; sleep 2;; *) break;; esac
+  done
   adb shell cat /sdcard/ui.xml > ui.xml 2>/dev/null || : > ui.xml
 }
 texts() {
@@ -59,6 +61,9 @@ tap_edit 2 && adb shell input text 8 && sleep 1
 adb shell input keyevent 111; sleep 1
 texts workout-typed
 tap_text "✓"; sleep 3
+adb exec-out screencap -p > shots/rest-running.png
+echo "(waiting for the 90-second rest to end; the countdown keeps the screen busy)"
+sleep 92
 texts workout-ticked
 tap_text "+ Add set"; sleep 2
 tap_text "Finish workout"; sleep 2
