@@ -3,7 +3,13 @@
 # printing the text on screen at each step, and saves screenshots. Never fails the job; read the log.
 set -u
 mkdir -p shots
-ui() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml > ui.xml 2>/dev/null; }
+ui() {
+  adb shell rm -f /sdcard/ui.xml
+  local out
+  out=$(adb shell uiautomator dump /sdcard/ui.xml 2>&1)
+  case "$out" in *ERROR*|*rror*) echo "!!! dump: $out";; esac
+  adb shell cat /sdcard/ui.xml > ui.xml 2>/dev/null || : > ui.xml
+}
 texts() {
   ui
   echo "--- screen: $1"

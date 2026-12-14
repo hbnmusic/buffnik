@@ -32,7 +32,12 @@ function ActiveCard() {
   return (
     <Pressable onPress={() => router.push('/workout')}>
       <Card style={{ borderWidth: 1, borderColor: C.good }}>
-        <Row left={`In progress: ${active.name}`} right={formatTime((now - active.startedMs) / 1000)} rightColor={C.good} />
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12 }}>
+          <Text style={[t.body, { flexShrink: 1 }]}>In progress: {active.name}</Text>
+          <Text importantForAccessibility="no-hide-descendants" style={[t.body, { color: C.good }]}>
+            {formatTime((now - active.startedMs) / 1000)}
+          </Text>
+        </View>
         <Text style={t.small}>
           {done} set{done === 1 ? '' : 's'} ticked · tap to go back to it
         </Text>

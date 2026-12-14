@@ -184,6 +184,16 @@ function ExerciseCard({ w, i, previous, onError }: { w: ActiveWorkout; i: number
   );
 }
 
+/** The running workout clock. It redraws itself only, and is hidden from accessibility services so its ticking does not flood them. */
+function Clock({ startedMs }: { startedMs: number }) {
+  const now = useNow(1000);
+  return (
+    <Text importantForAccessibility="no-hide-descendants" style={{ color: C.muted, fontSize: 15, fontVariant: ['tabular-nums'] }}>
+      {formatTime((now - startedMs) / 1000)}
+    </Text>
+  );
+}
+
 function RestBanner({ w }: { w: ActiveWorkout }) {
   const { update } = useWorkout();
   const now = useNow(500);
@@ -195,7 +205,9 @@ function RestBanner({ w }: { w: ActiveWorkout }) {
   return (
     <View style={{ backgroundColor: C.card, padding: 12, gap: 8, borderBottomWidth: 1, borderBottomColor: C.card2 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-        <Text style={{ color: C.text, fontSize: 26, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{formatTime(left)}</Text>
+        <Text importantForAccessibility="no-hide-descendants" style={{ color: C.text, fontSize: 26, fontWeight: '700', fontVariant: ['tabular-nums'] }}>
+          {formatTime(left)}
+        </Text>
         <Text style={[t.small, { flex: 1 }]} numberOfLines={2}>
           Rest. Next: {w.restAfter}
         </Text>
@@ -208,7 +220,9 @@ function RestBanner({ w }: { w: ActiveWorkout }) {
           <Text style={{ color: '#FFFFFF', fontWeight: '600' }}>Skip</Text>
         </Pressable>
       </View>
-      <Bar value={left} max={w.restTotalSec ?? left} />
+      <View importantForAccessibility="no-hide-descendants">
+        <Bar value={left} max={w.restTotalSec ?? left} />
+      </View>
     </View>
   );
 }
@@ -287,7 +301,6 @@ export default function WorkoutScreen() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [summary, setSummary] = useState<{ s: FinishSummary; w: ActiveWorkout } | null>(null);
-  const now = useNow(1000);
   const insets = useSafeAreaInsets();
 
   const names = active?.exercises.map((e) => e.name).join('|') ?? '';
@@ -362,7 +375,7 @@ export default function WorkoutScreen() {
     <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={insets.top + 56} style={{ flex: 1, backgroundColor: C.bg }}>
       <Stack.Screen
         options={{
-          title: formatTime((now - active.startedMs) / 1000),
+          title: 'Workout',
           headerRight: () => (
             <Pressable onPress={askFinish} disabled={busy} hitSlop={10} style={{ backgroundColor: C.good, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 6 }}>
               <Text style={{ color: '#0B2016', fontWeight: '700' }}>Finish</Text>
@@ -372,6 +385,10 @@ export default function WorkoutScreen() {
       />
       <RestBanner w={active} />
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 160 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <Text style={t.muted}>Time</Text>
+          <Clock startedMs={active.startedMs} />
+        </View>
         <TextInput
           style={[inputStyle, { fontSize: 18, fontWeight: '600' }]}
           value={active.name}
