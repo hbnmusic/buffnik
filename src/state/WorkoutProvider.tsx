@@ -46,6 +46,8 @@ export function WorkoutProvider({ children }: { children: ReactNode }) {
         const w = await loadActiveWorkout(game.store());
         latest.current = w;
         setActive(w);
+      } catch (e) {
+        console.warn('Buffnik: could not read the saved workout', e);
       } finally {
         setReady(true);
       }

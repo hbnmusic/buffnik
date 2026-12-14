@@ -5,6 +5,9 @@ on:
     branches: ['diag/**']
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   smoke:
     runs-on: ubuntu-24.04
@@ -38,6 +41,16 @@ jobs:
           target: google_apis
           disable-animations: true
           script: bash scripts/emulator-smoke.sh android/app/build/outputs/apk/release/app-release.apk && bash scripts/emulator-flow.sh
+      - name: Publish screenshots to the diag-shots branch
+        if: always()
+        run: |
+          [ -d shots ] || exit 0
+          mkdir -p /tmp/shots && cp shots/*.png /tmp/shots/ 2>/dev/null || exit 0
+          cd /tmp/shots
+          git init -q && git checkout -q -b diag-shots
+          git config user.name "buffnik-ci" && git config user.email "buffnik-ci@users.noreply.github.com"
+          git add -A && git commit -q -m "Screenshots from run ${{ github.run_id }}"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" diag-shots
       - uses: actions/upload-artifact@v4
         if: always()
         with:

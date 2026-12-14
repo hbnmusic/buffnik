@@ -19,9 +19,10 @@ tap_text() {
   local b
   b=$(grep -o "text=\"$1\"[^>]*bounds=\"[^\"]*\"" ui.xml | head -1 | grep -o 'bounds="[^"]*"' | sed -e 's/bounds="//' -e 's/"$//')
   if [ -z "$b" ]; then echo "!!! could not find text: $1"; return 1; fi
+  echo ">>> node: $(grep -o "<node[^>]*text=\"$1\"[^>]*>" ui.xml | head -1 | grep -o -E '(clickable|enabled|bounds)="[^"]*"' | tr '\n' ' ')"
   # shellcheck disable=SC2046
   adb shell input tap $(center_of "$b")
-  echo ">>> tapped: $1"
+  echo ">>> tapped: $1 at $(center_of "$b")"
 }
 tap_edit() { # $1 = index of the EditText on screen (0-based)
   ui
@@ -36,6 +37,11 @@ link() { adb shell am start -a android.intent.action.VIEW -d "$1" com.buffnik.ap
 echo "=== logger flow ==="
 link "buffnik://workouts"
 texts train
+echo "--- can taps open a screen at all?"
+tap_text "Exercises &amp; charts"; sleep 4
+texts tap-check
+adb shell input keyevent 4; sleep 3
+texts tap-check-back
 tap_text "Start an empty workout"; sleep 5
 texts workout-empty
 tap_text "+ Add exercise"; sleep 4
@@ -68,5 +74,5 @@ texts routine-new
 echo "=== app still running? ==="
 adb shell pidof com.buffnik.app || echo "NOT RUNNING"
 adb logcat -d > emulator-logcat-flow.txt
-echo "=== JS errors and crashes during the flow ==="
-grep -n -E "FATAL EXCEPTION|ReactNativeJS.*(Error|Exception|Warning)|has died|Invariant" emulator-logcat-flow.txt | head -60
+echo "=== JS log and crashes during the flow ==="
+grep -n -E "FATAL EXCEPTION|ReactNativeJS|has died|Invariant" emulator-logcat-flow.txt | head -80
