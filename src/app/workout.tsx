@@ -1,7 +1,7 @@
 import { router, Stack } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Alert, KeyboardAvoidingView, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Alert, Keyboard, KeyboardAvoidingView, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 
 import type { ExerciseKind } from '@/data/exercises';
 import {
@@ -160,6 +160,7 @@ function ExerciseCard({ w, i, previous, onError }: { w: ActiveWorkout; i: number
             )}
             <Pressable
               onPress={() => {
+                Keyboard.dismiss();
                 let reason: string | null = null;
                 update((cur) => {
                   const r = toggleSet(cur, i, s, ph, Date.now());

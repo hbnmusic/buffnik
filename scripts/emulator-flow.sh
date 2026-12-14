@@ -58,7 +58,6 @@ tap_text "Bench Press (Barbell)"; sleep 4
 texts workout-bench
 tap_edit 1 && adb shell input text 135 && sleep 1
 tap_edit 2 && adb shell input text 8 && sleep 1
-adb shell input keyevent 111; sleep 1
 texts workout-typed
 tap_text "✓"; sleep 3
 adb exec-out screencap -p > shots/rest-running.png
@@ -66,11 +65,12 @@ echo "(waiting for the 90-second rest to end; the countdown keeps the screen bus
 sleep 92
 texts workout-ticked
 tap_text "+ Add set"; sleep 2
-tap_text "Finish workout"; sleep 2
+texts workout-two-sets
+tap_text "Finish"; sleep 3
 texts finish-confirm
-tap_text "FINISH" || tap_text "Finish"; sleep 6
+tap_text "FINISH" || tap_text "Finish"; sleep 8
 texts summary
-tap_text "Save as a routine"; sleep 3
+tap_text "Save as a routine"; sleep 4
 texts summary-saved
 tap_text "Done"; sleep 4
 texts train-after
