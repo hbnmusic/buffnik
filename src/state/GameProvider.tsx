@@ -6,9 +6,10 @@ import type { WeightUnit } from '../data/strongCsv';
 import { registerBackgroundSync } from './background';
 import { announceAndSchedule, runSyncCycle } from './cycle';
 import { requestNotificationPermission } from './notify';
-import { buy, buyLook, importStrong, loadGame, logWeight, logWorkout, saveCharacters, refreshSteam, adoptSheetPack, setWorkoutDuration, saveCustomExercises, saveRoutines, type BuyResult, type Loaded, type StrongImportSummary } from './service';
+import { buy, buyLook, importStrong, loadGame, logWeight, logWorkout, saveCharacters, refreshSteam, adoptSheetPack, setWorkoutDuration, saveCustomExercises, saveRoutines, savePlan, type BuyResult, type Loaded, type StrongImportSummary } from './service';
 import type { ExerciseDef } from '../data/exercises';
 import type { Routine } from '../data/workoutLog';
+import type { TrainingPlan } from '../data/training';
 import { installPackFromZip, deletePackFiles, writePackFiles } from '../data/packFiles';
 import type { SheetPlan } from '../data/sheet/plan';
 import { addPack, removePack } from './looks';
@@ -60,6 +61,10 @@ interface GameContextValue {
   store: () => Store;
   saveRoutineList: (routines: Routine[]) => Promise<void>;
   saveCustomExerciseList: (list: ExerciseDef[]) => Promise<void>;
+  saveTrainingPlan: (plan: TrainingPlan | null) => Promise<void>;
+  /** An AI answer shared to Buffnik, waiting for the paste screen. */
+  pendingAi: string | null;
+  setPendingAi: (text: string | null) => void;
 }
 
 const GameContext = createContext<GameContextValue | null>(null);
@@ -79,6 +84,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
   const [syncing, setSyncing] = useState(false);
   const [syncMessage, setSyncMessage] = useState<string | null>(null);
   const [pendingShare, setPendingShare] = useState<string | null>(null);
+  const [pendingAi, setPendingAi] = useState<string | null>(null);
   const [pendingImage, setPendingImage] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
@@ -246,6 +252,12 @@ export function GameProvider({ children }: { children: ReactNode }) {
       await withStore((s) => saveCustomExercises(s, list));
       await refresh();
     },
+    saveTrainingPlan: async (plan) => {
+      await withStore((s) => savePlan(s, plan));
+      await refresh();
+    },
+    pendingAi,
+    setPendingAi,
   };
 
   return <GameContext.Provider value={value}>{children}</GameContext.Provider>;

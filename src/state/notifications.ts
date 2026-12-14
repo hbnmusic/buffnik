@@ -27,6 +27,25 @@ export interface ScheduleContext {
   coins: number;
   /** Days since the last backup file was made, or null if never. */
   daysSinceBackup: number | null;
+  /** The training plan, when one is set and its reminders are on. */
+  plan?: { perWeek: number; nextUp: string; daysSinceLast: number | null };
+}
+
+/**
+ * Flexible plan: whether day `i` (0 = today) needs a reminder. Remind when the sessions left this week need nearly
+ * every remaining day, or when it has been longer than the plan's usual gap since the last workout.
+ */
+export function planNeedsReminder(perWeek: number, credited: number, daysLeftThisWeek: number, i: number, daysSinceLast: number | null): boolean {
+  const gap = Math.max(1, Math.floor(7 / Math.max(1, perWeek)));
+  const since = daysSinceLast === null ? 99 : daysSinceLast + i;
+  if (i <= daysLeftThisWeek) {
+    const left = perWeek - credited;
+    if (left <= 0) return false;
+    const daysRemaining = daysLeftThisWeek - i + 1;
+    return daysRemaining <= left + 1 || since >= gap;
+  }
+  // Next week: by the usual gap, counted from today.
+  return since >= gap;
 }
 
 const DAY_MS = 86_400_000;
@@ -51,6 +70,16 @@ export function planSchedule(settings: Settings, ctx: ScheduleContext): Schedule
       if (at.getTime() <= ctx.now.getTime()) continue;
       if (i === 0 && ctx.trainedToday) continue;
       const inThisWeek = i <= daysLeftThisWeek;
+      if (ctx.plan) {
+        if (!planNeedsReminder(ctx.plan.perWeek, ctx.credited, daysLeftThisWeek, i, ctx.plan.daysSinceLast)) continue;
+        out.push({
+          id: `nudge-${i}`,
+          at,
+          title: `Next up: ${ctx.plan.nextUp}`,
+          body: inThisWeek ? `${ctx.credited} of ${ctx.plan.perWeek} sessions this week. Open Train to build today's session.` : `A new week: ${ctx.plan.perWeek} sessions planned.`,
+        });
+        continue;
+      }
       if (inThisWeek && onTarget) continue; // no nagging once the week's target is met
       out.push({
         id: `nudge-${i}`,

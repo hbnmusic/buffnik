@@ -5,6 +5,9 @@ import { Alert, Pressable, Text, TextInput, View } from 'react-native';
 import { CONFIG, normalizeExercise, type ActivityEvent } from '@/engine';
 import { originLabel } from '@/data/originSummary';
 import { newWorkout, workoutFromRoutine, workoutNameFor, type Routine } from '@/data/workoutLog';
+import { workoutFromHistory } from '@/data/coaching';
+import { currentGym, nextSession, SESSION_LABEL } from '@/data/training';
+import { useExercises } from '@/ui/useExercises';
 import { useGame } from '@/state/GameProvider';
 import { useNow, useWorkout } from '@/state/WorkoutProvider';
 import { shortDate } from '@/ui/format';
@@ -66,7 +69,34 @@ function TrainSection() {
 
   return (
     <>
-      {ready && active ? <ActiveCard /> : <Btn label="Start an empty workout" onPress={startEmpty} disabled={!ready} />}
+      {ready && active ? (
+        <ActiveCard />
+      ) : (
+        <>
+          {loaded.plan ? (
+            <Card title={`Next up: ${SESSION_LABEL[nextSession(loaded.plan)]}`}>
+              <Text style={t.small}>
+                {loaded.state.thisWeek.credited} of {loaded.plan.perWeek} sessions this week · {currentGym(loaded.plan).name}
+              </Text>
+              <Btn label="Build it" onPress={() => router.push({ pathname: '/generate', params: { type: nextSession(loaded.plan!) } })} />
+            </Card>
+          ) : (
+            <Card title="Set your long-term goals">
+              <Text style={t.small}>Goals (lose weight, build strength, size, cardio) with focus areas give you a weekly plan, generated sessions and targets.</Text>
+              <Btn label="Set up a plan" onPress={() => router.push('/plan')} />
+            </Card>
+          )}
+          <Btn label="Start an empty workout" onPress={startEmpty} disabled={!ready} secondary />
+        </>
+      )}
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <View style={{ flex: 1 }}>
+          <Btn label="Build a session" onPress={() => router.push('/generate')} secondary />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Btn label="Plan" onPress={() => router.push('/plan')} secondary />
+        </View>
+      </View>
       <Card title="Routines">
         {loaded.routines.length === 0 && <Text style={t.muted}>No routines yet. Make one, or save a finished workout as one.</Text>}
         {loaded.routines.map((r) => (
@@ -98,13 +128,18 @@ function TrainSection() {
         </View>
       </View>
       <Btn label="Log a swim, class or other activity" onPress={() => router.push('/log-workout')} secondary />
+      <Btn label="Import your Strong history" onPress={() => router.push('/import-strong')} secondary />
       <Text style={[t.h2, { marginTop: 8 }]}>History</Text>
+      <Text style={t.small}>Tap a workout to do it again or set its real length.</Text>
     </>
   );
 }
 
 function WorkoutCard({ w, editable }: { w: ActivityEvent; editable: boolean }) {
-  const { setWorkoutLength } = useGame();
+  const { setWorkoutLength, loaded } = useGame();
+  const { active, start } = useWorkout();
+  const { library } = useExercises();
+  const repeatable = (w.sets?.length ?? 0) > 0;
   const [open, setOpen] = useState(false);
   const [minutes, setMinutes] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -135,7 +170,7 @@ function WorkoutCard({ w, editable }: { w: ActivityEvent; editable: boolean }) {
 
   return (
     <Pressable
-      disabled={!editable}
+      disabled={!editable && !repeatable}
       onPress={() => {
         setMinutes(String(w.durationMin));
         setOpen((v) => !v);
@@ -154,7 +189,21 @@ function WorkoutCard({ w, editable }: { w: ActivityEvent; editable: boolean }) {
           </Text>
         )}
         {note && <Text style={[t.small, tooShort && { color: C.gold }]}>{note}</Text>}
-        {open && (
+        {open && repeatable && (
+          <Btn
+            label="Do this workout again"
+            onPress={() => {
+              if (active) {
+                setError('Finish or discard the workout in progress first.');
+                return;
+              }
+              start(workoutFromHistory(w, library, loaded?.strongUnit ?? 'lb', Date.now()));
+              router.push('/workout');
+            }}
+          />
+        )}
+        {open && !editable && error && <Text style={t.error}>{error}</Text>}
+        {open && editable && (
           <View style={{ gap: 8, marginTop: 4 }}>
             <Text style={t.small}>How long did it take (minutes)?</Text>
             <TextInput style={inputStyle} value={minutes} onChangeText={setMinutes} keyboardType="decimal-pad" placeholder="45" placeholderTextColor={C.faint} />

@@ -7,6 +7,7 @@ import {
   LB_PER_KG,
   addDays,
   applySets,
+  daysBetween,
   checkRedeem,
   normalizeExercise,
   redeem,
@@ -28,6 +29,7 @@ import { looksLikeStrongShare, parseStrongShare } from '../data/strongShare';
 import type { PackManifest } from '../data/packs';
 import { parseCustomExercises, type ExerciseDef } from '../data/exercises';
 import { finishWorkout, parseActiveWorkout, parseRoutines, type ActiveWorkout, type Routine } from '../data/workoutLog';
+import { nextSession, parsePlan, SESSION_LABEL, type TrainingPlan } from '../data/training';
 import { addCharacter, loadBook, MAX_CHARACTERS, repairLooks, saveBook, updateCharacter, type CharacterBook } from './characters';
 import { fetchWishlist, type FetchLike } from '../data/steam';
 import { loadCatalog, loadSteamCache, saveSteamCache, steamItems, type SteamCache } from './catalog';
@@ -68,6 +70,8 @@ export interface Loaded {
   body: BodyCompReading[];
   routines: Routine[];
   customExercises: ExerciseDef[];
+  /** The training plan, or null until you set one up. */
+  plan: TrainingPlan | null;
 }
 
 /** The game starts on the day the app first runs; everything earlier is baseline only. */
@@ -102,7 +106,7 @@ export async function setWorkoutDuration(store: Store, workoutId: string, minute
 
 export async function loadGame(store: Store, today = todayLocal()): Promise<Loaded> {
   const startDate = await ensureStartDate(store, today);
-  const [sessions, recovery, body, purchases, lastSync, strongUnit, settings, lastBackup, packs, book, catalog, steam, routinesRaw, customRaw] = await Promise.all([
+  const [sessions, recovery, body, purchases, lastSync, strongUnit, settings, lastBackup, packs, book, catalog, steam, routinesRaw, customRaw, planRaw] = await Promise.all([
     store.listSessions(),
     store.listRecovery(),
     store.listBody(),
@@ -117,6 +121,7 @@ export async function loadGame(store: Store, today = todayLocal()): Promise<Load
     loadSteamCache(store),
     store.getMeta('routines'),
     store.getMeta('customExercises'),
+    store.getMeta('trainingPlan'),
   ]);
   const built = buildActivityEvents(sessions, deviceLocalDate, settings.maxHr);
   const workouts = applyDurationOverrides(built.workouts, await loadDurationOverrides(store));
@@ -155,7 +160,12 @@ export async function loadGame(store: Store, today = todayLocal()): Promise<Load
     body: [...body].sort((a, b) => a.date.localeCompare(b.date)),
     routines: parseRoutines(routinesRaw),
     customExercises: parseCustomExercises(customRaw),
+    plan: parsePlan(planRaw),
   };
+}
+
+export async function savePlan(store: Store, plan: TrainingPlan | null): Promise<void> {
+  await store.setMeta('trainingPlan', plan ? JSON.stringify(plan) : '');
 }
 
 // ---------- workout logger ----------
@@ -203,6 +213,8 @@ export async function finishLoggedWorkout(store: Store, w: ActiveWorkout, endMs 
 
   await store.upsertSessions('manual', [done.result.session]);
   await saveActiveWorkout(store, null);
+  // A workout started from the plan's "next up" moves the plan on to the following session.
+  if (w.planSlot !== undefined && before.plan) await savePlan(store, { ...before.plan, next: w.planSlot + 1 });
   const after = await loadGame(store, today);
   const event = after.workouts.find((x) => x.id === done.result.session.id);
   return {
@@ -236,6 +248,15 @@ export function scheduleContext(loaded: Loaded, now = new Date()): ScheduleConte
     level: state.level.level,
     coins: state.coins,
     daysSinceBackup: loaded.daysSinceBackup,
+    ...(loaded.plan && loaded.plan.remind
+      ? {
+          plan: {
+            perWeek: loaded.plan.perWeek,
+            nextUp: SESSION_LABEL[nextSession(loaded.plan)],
+            daysSinceLast: loaded.workouts.length ? daysBetween(loaded.workouts[0].date, today) : null,
+          },
+        }
+      : {}),
   };
 }
 

@@ -43,6 +43,8 @@ export interface LogExercise {
   /** 0 = no rest timer for this exercise. */
   restSec: number;
   sets: LogSet[];
+  /** Coaching note for today (why the targets are what they are). */
+  note?: string;
 }
 
 export interface ActiveWorkout {
@@ -58,6 +60,8 @@ export interface ActiveWorkout {
   /** The exercise whose set started the rest, for the reminder text. */
   restAfter?: string;
   note?: string;
+  /** The place in the training plan's rotation this workout fills; finishing it moves the plan on. */
+  planSlot?: number;
 }
 
 /** Routine targets are stored in kg and km so they survive a change of unit. */

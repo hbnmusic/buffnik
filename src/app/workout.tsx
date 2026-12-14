@@ -38,7 +38,11 @@ import { useGame } from '@/state/GameProvider';
 import type { FinishSummary } from '@/state/service';
 import { useNow, useWorkout } from '@/state/WorkoutProvider';
 import { ExercisePicker } from '@/ui/ExercisePicker';
-import { Bar, Btn, C, Card, inputStyle, Row, t } from '@/ui/theme';
+import { Bar, Btn, C, Card, Chip, inputStyle, Row, t } from '@/ui/theme';
+import { applyTargets, FEELING_LABEL, type Feeling } from '@/data/coaching';
+import { targetsPrompt } from '@/data/aiPrompts';
+import { defaultPlan } from '@/data/training';
+import { sharePrompt } from '@/ui/sharePrompt';
 import { useExercises } from '@/ui/useExercises';
 
 const DONE_BG = '#1F3A2E';
@@ -108,6 +112,7 @@ function ExerciseCard({ w, i, previous, onError }: { w: ActiveWorkout; i: number
       >
         <Text style={{ color: C.accentSoft, fontSize: 13 }}>{e.restSec > 0 ? `Rest ${formatTime(e.restSec)} (tap to change)` : 'No rest timer (tap to change)'}</Text>
       </Pressable>
+      {e.note ? <Text style={[t.small, { color: C.body }]}>{e.note}</Text> : null}
 
       <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
         <Text style={[t.small, { width: 30, textAlign: 'center' }]}>Set</Text>
@@ -223,6 +228,42 @@ function RestBanner({ w }: { w: ActiveWorkout }) {
         <Bar value={left} max={w.restTotalSec ?? left} />
       </View>
     </View>
+  );
+}
+
+function TargetsCard({ w }: { w: ActiveWorkout }) {
+  const { loaded } = useGame();
+  const { update } = useWorkout();
+  const { library } = useExercises();
+  const [feeling, setFeeling] = useState<Feeling>('maintain');
+  const [open, setOpen] = useState(false);
+  const goals = (loaded?.plan ?? defaultPlan()).goals;
+  if (!loaded || w.exercises.length === 0) return null;
+  if (!open) return <Btn label="Targets for today" onPress={() => setOpen(true)} secondary />;
+  return (
+    <Card title="Targets for today">
+      <Text style={t.small}>How do you feel? Targets come from your last session of each exercise and your plan&apos;s goals.</Text>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        {(Object.keys(FEELING_LABEL) as Feeling[]).map((f) => (
+          <Chip key={f} label={FEELING_LABEL[f]} selected={feeling === f} onPress={() => setFeeling(f)} />
+        ))}
+      </View>
+      <Btn
+        label="Set targets"
+        onPress={() => {
+          update((cur) => applyTargets(cur, loaded.workouts, goals, feeling));
+          setOpen(false);
+        }}
+      />
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <View style={{ flex: 1 }}>
+          <Btn label="Ask an AI" onPress={() => sharePrompt(targetsPrompt(w, loaded.workouts, goals, feeling, library))} secondary />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Btn label="Paste answer" onPress={() => router.push('/ai-import')} secondary />
+        </View>
+      </View>
+    </Card>
   );
 }
 
@@ -399,6 +440,7 @@ export default function WorkoutScreen() {
           Tap ✓ to tick a set; empty fields use the grey value (the routine&apos;s target, or last time). Tap a set number to mark it warm-up (W), drop (D) or failure (F); hold it to delete the set.
         </Text>
         {error && <Text style={t.error}>{error}</Text>}
+        <TargetsCard w={active} />
         {active.exercises.map((e, i) => (
           <ExerciseCard key={e.key} w={active} i={i} previous={previous[e.name] ?? []} onError={setError} />
         ))}

@@ -40,6 +40,7 @@ tap_edit() { # $1 = index of the EditText on screen (0-based)
   # shellcheck disable=SC2046
   adb shell input tap $(center_of "$b")
 }
+scroll_down() { for _ in 1 2 3 4 5 6; do adb shell input swipe 160 520 160 120 250; sleep 1; done; }
 link() { adb shell am start -a android.intent.action.VIEW -d "$1" com.buffnik.app >/dev/null; sleep 6; }
 
 echo "=== logger flow ==="
@@ -82,6 +83,25 @@ link "buffnik://body"
 texts body
 link "buffnik://routine"
 texts routine-new
+echo "=== plan, builder, targets ==="
+link "buffnik://plan"
+texts plan
+scroll_down
+texts plan-bottom
+tap_text "Save plan"; sleep 4
+texts plan-saved
+link "buffnik://workouts"
+texts train-plan
+tap_text "Build it"; sleep 5
+texts generate
+tap_text "Start this workout"; sleep 5
+texts workout-generated
+tap_text "Targets for today"; sleep 2
+texts targets-open
+tap_text "Set targets"; sleep 3
+texts workout-targets
+link "buffnik://ai-import"
+texts ai-import
 echo "=== app still running? ==="
 adb shell pidof com.buffnik.app || echo "NOT RUNNING"
 adb logcat -d > emulator-logcat-flow.txt

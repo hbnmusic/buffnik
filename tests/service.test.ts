@@ -222,3 +222,24 @@ ${Array.from({ length: 15 }, (_, i) => `2026-11-13 17:50:27,Afternoon Workout,6m
   assert.equal(g.workouts.length, 1);
   assert.equal(g.state.thisWeek.credited, 1);
 });
+
+test('service: finishing the plan\'s next session moves the plan on', async () => {
+  const { savePlan, finishLoggedWorkout } = await import('../src/state/service');
+  const { defaultPlan } = await import('../src/data/training');
+  const { addExercise, newWorkout, toggleSet } = await import('../src/data/workoutLog');
+  const { exerciseLibrary, findExercise } = await import('../src/data/exercises');
+  const store = createMemoryStore();
+  await loadGame(store, '2026-12-01');
+  await savePlan(store, { ...defaultPlan(), rotation: ['upper', 'lower'], next: 0 });
+  const start = Date.UTC(2026, 11, 14, 10, 0);
+  let w = addExercise(newWorkout(start, 'lb'), findExercise(exerciseLibrary([], []), 'Bench Press (Barbell)')!, 1);
+  const r = toggleSet(w, 0, 0, { weight: 135, reps: 8 }, start + 60_000);
+  assert.ok(r.ok);
+  if (!r.ok) return;
+  w = { ...r.workout, planSlot: 0 };
+  const summary = await finishLoggedWorkout(store, w, start + 40 * 60_000, '2026-12-14');
+  assert.equal(summary.counted, true);
+  const g = await loadGame(store, '2026-12-14');
+  assert.equal(g.plan!.next, 1);
+  assert.equal(g.workouts[0].sets!.length, 1);
+});

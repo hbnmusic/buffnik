@@ -1,5 +1,16 @@
 # Changelog
 
+## Build 17
+- **Training plan** (Train → Plan): one or more goals with weightings (lose weight, build strength, build muscle, improve cardio, general fitness), focus areas (chest, back, shoulders, arms, core, legs, glutes), sessions a week (any days), minutes a session, and a rotation of sessions (full body, upper, lower, push, pull, legs, arms, core, cardio) suggested from the goals and editable. Written recommendations for sets, reps, rest, progression and cardio follow the goals.
+- **Gyms and equipment:** Equinox, Home, Hotel gym and Outside to start with; edit what each has, add your own.
+- **Next up:** the Train tab shows the plan's next session and "Build it". Finishing that session moves the plan on.
+- **Build a session:** pick the type, gym, time and extra focus; Buffnik picks exercises your gym has (favouring ones you already do), sets, reps and rest from your goals, fits the time, and adds a cardio finisher when weight loss or cardio matter. Shuffle for different picks; start it or save it as a routine.
+- **Targets for today:** in a workout, choose Take it easy, Maintain or Push it. Each exercise gets targets from your last session: add reps until every set reaches the top of your goal's rep range, then add weight (5 lb, 10 lb on barbell leg lifts) and start again at the bottom; easier days are about 10% lighter. A note on each exercise says why.
+- **Do a workout again:** tap any past workout (also Strong imports) and "Do this workout again" for the same exercises and sets, last time's numbers as targets.
+- **Ask an AI, by copy and paste:** the plan, session builder and targets each share a prompt (with your goals, gym and recent workouts) to any AI app, or copy it. Paste the answer back (Train → Plan → Paste, or share it to Buffnik) to start or save the session, apply targets, or use the AI's rotation and tips. Buffnik itself sends nothing over the internet.
+- **Reminders follow the plan:** with a plan, the daily nudge comes only when you are falling behind your weekly count (or it has been longer than usual since your last session) and names the next session.
+- **Strong history:** Train → Import your Strong history (Strong → Settings → Export Strong Data → Buffnik) brings in every past workout for charts, records and repeating; workouts from before the game started earn no XP.
+
 ## Build 16
 - **Log workouts in Buffnik.** The Workouts tab is now **Train**. Start an empty workout or a routine, add exercises, and tick sets. Empty fields use the grey value (the routine's target, the same set last time, or the set above), so you can tick straight through. Ticking a set closes the keyboard. Tap a set number to mark it warm-up, drop or failure; hold it to delete the set. The workout keeps its real start and end time, so it counts like any other workout (20 minutes or more). A workout in progress survives closing the app.
 - **Rest timer.** Ticking a set starts the exercise's rest (90 seconds unless you change it; tap the rest time on an exercise to change it). The timer shows at the top with −15, +15 and Skip, and a notification alerts you when rest is over, also with the screen off (needs notifications allowed in Settings).

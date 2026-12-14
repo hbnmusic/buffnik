@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { useShareIntentContext } from 'expo-share-intent';
 import { useEffect } from 'react';
 
+import { looksLikeAiAnswer } from '../data/aiPrompts';
 import { useGame } from './GameProvider';
 
 /**
@@ -12,7 +13,7 @@ import { useGame } from './GameProvider';
  */
 export function ShareHandler() {
   const { hasShareIntent, shareIntent, resetShareIntent } = useShareIntentContext();
-  const { setPendingShare, setPendingImage } = useGame();
+  const { setPendingShare, setPendingImage, setPendingAi } = useGame();
 
   useEffect(() => {
     if (!hasShareIntent) return;
@@ -36,11 +37,17 @@ export function ShareHandler() {
       if (!text && shareIntent.text) text = shareIntent.text;
       resetShareIntent();
 
+      // An answer from an AI app to one of Buffnik's prompts goes to the paste screen.
+      if (text && looksLikeAiAnswer(text)) {
+        setPendingAi(text);
+        setTimeout(() => router.push('/ai-import'), 0);
+        return;
+      }
       // Even something that is not from Strong opens the import screen, so the user sees what was received.
       setPendingShare(text ?? '');
       setTimeout(() => router.push('/import-strong'), 0);
     })();
-  }, [hasShareIntent, shareIntent, resetShareIntent, setPendingShare, setPendingImage]);
+  }, [hasShareIntent, shareIntent, resetShareIntent, setPendingShare, setPendingImage, setPendingAi]);
 
   return null;
 }

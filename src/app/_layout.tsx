@@ -38,6 +38,9 @@ export default function RootLayout() {
         <Stack.Screen name="exercises" options={{ title: 'Exercises' }} />
         <Stack.Screen name="exercise" options={{ title: 'Exercise' }} />
         <Stack.Screen name="body" options={{ title: 'Body' }} />
+        <Stack.Screen name="plan" options={{ title: 'Training plan' }} />
+        <Stack.Screen name="generate" options={{ title: 'Build a session' }} />
+        <Stack.Screen name="ai-import" options={{ title: 'Paste an AI answer' }} />
       </Stack>
     </WorkoutProvider>
     </GameProvider>
