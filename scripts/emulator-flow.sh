@@ -94,12 +94,18 @@ link "buffnik://workouts"
 texts train-plan
 tap_text "Build it"; sleep 5
 texts generate
+adb shell input swipe 160 520 160 220 300; sleep 2
+texts generate-session
+scroll_down
+texts generate-bottom
 tap_text "Start this workout"; sleep 5
 texts workout-generated
 tap_text "Targets for today"; sleep 2
 texts targets-open
 tap_text "Set targets"; sleep 3
 texts workout-targets
+adb shell input swipe 160 520 160 220 300; sleep 2
+texts workout-targets-2
 link "buffnik://ai-import"
 texts ai-import
 echo "=== app still running? ==="
