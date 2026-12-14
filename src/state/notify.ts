@@ -24,11 +24,13 @@ export async function requestNotificationPermission(): Promise<boolean> {
   return (await Notifications.requestPermissionsAsync()).granted;
 }
 
-/** Replace everything scheduled with the given plan. Does nothing if notifications are not allowed. */
+/** Replace everything scheduled with the given plan (the rest timer is left alone). Does nothing if notifications are not allowed. */
 export async function applySchedule(plan: ScheduledNote[]): Promise<void> {
   if (!(await notificationsAllowed())) return;
   await ensureChannel();
-  await Notifications.cancelAllScheduledNotificationsAsync();
+  for (const n of await Notifications.getAllScheduledNotificationsAsync()) {
+    if (n.identifier !== REST_ID) await Notifications.cancelScheduledNotificationAsync(n.identifier);
+  }
   for (const n of plan) {
     await Notifications.scheduleNotificationAsync({
       identifier: n.id,
@@ -43,5 +45,39 @@ export async function notifyNow(notes: Note[]): Promise<void> {
   await ensureChannel();
   for (const n of notes) {
     await Notifications.scheduleNotificationAsync({ identifier: n.id, content: { title: n.title, body: n.body }, trigger: null });
+  }
+}
+
+// ---------- rest timer ----------
+
+const REST_ID = 'rest-timer';
+const REST_CHANNEL = 'buffnik-rest';
+
+/**
+ * Alert when a rest ends, also with the screen off or the app in the background. Replaces any earlier rest alert.
+ * Does nothing if notifications are not allowed (the timer still shows in the app).
+ */
+export async function scheduleRestAlert(endsAt: Date, nextExercise: string): Promise<void> {
+  await cancelRestAlert();
+  if (endsAt.getTime() <= Date.now() || !(await notificationsAllowed())) return;
+  await Notifications.setNotificationChannelAsync(REST_CHANNEL, {
+    name: 'Rest timer',
+    importance: Notifications.AndroidImportance.HIGH,
+    enableVibrate: true,
+    vibrationPattern: [0, 400, 200, 400],
+  });
+  await Notifications.scheduleNotificationAsync({
+    identifier: REST_ID,
+    content: { title: 'Rest over', body: `Next set: ${nextExercise}` },
+    trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: endsAt, channelId: REST_CHANNEL },
+  });
+}
+
+/** Cancel a rest alert that has not fired yet. One already shown stays, so it is not snatched away as it appears. */
+export async function cancelRestAlert(): Promise<void> {
+  try {
+    await Notifications.cancelScheduledNotificationAsync(REST_ID);
+  } catch {
+    // Nothing was scheduled.
   }
 }

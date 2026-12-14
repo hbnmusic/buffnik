@@ -26,7 +26,7 @@ test('strong share: reads the name, start, sets and timed cardio of a real share
   assert.equal(r.unit, 'lb');
   assert.equal(r.unitFromFile, true);
   // Assisted sets count as bodyweight.
-  assert.deepEqual(s.sets[0], { exercise: 'Pull Up (Assisted)', weightKg: 0, reps: 6, warmup: false });
+  assert.deepEqual(s.sets[0], { exercise: 'Pull Up (Assisted)', weightKg: 0, reps: 6, warmup: false, assistKg: 31.751 });
   const curl = s.sets.find((x) => x.exercise === 'Seated Leg Curl (Machine)')!;
   assert.equal(curl.weightKg, 24.95);
   assert.equal(curl.reps, 12);

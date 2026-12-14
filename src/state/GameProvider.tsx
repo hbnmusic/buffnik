@@ -6,7 +6,9 @@ import type { WeightUnit } from '../data/strongCsv';
 import { registerBackgroundSync } from './background';
 import { announceAndSchedule, runSyncCycle } from './cycle';
 import { requestNotificationPermission } from './notify';
-import { buy, buyLook, importStrong, loadGame, logWeight, logWorkout, saveCharacters, refreshSteam, adoptSheetPack, setWorkoutDuration, type BuyResult, type Loaded, type StrongImportSummary } from './service';
+import { buy, buyLook, importStrong, loadGame, logWeight, logWorkout, saveCharacters, refreshSteam, adoptSheetPack, setWorkoutDuration, saveCustomExercises, saveRoutines, type BuyResult, type Loaded, type StrongImportSummary } from './service';
+import type { ExerciseDef } from '../data/exercises';
+import type { Routine } from '../data/workoutLog';
 import { installPackFromZip, deletePackFiles, writePackFiles } from '../data/packFiles';
 import type { SheetPlan } from '../data/sheet/plan';
 import { addPack, removePack } from './looks';
@@ -56,6 +58,8 @@ interface GameContextValue {
   /** Reload from storage, for screens that changed it directly (backup restore, catalog edits). */
   reload: () => Promise<void>;
   store: () => Store;
+  saveRoutineList: (routines: Routine[]) => Promise<void>;
+  saveCustomExerciseList: (list: ExerciseDef[]) => Promise<void>;
 }
 
 const GameContext = createContext<GameContextValue | null>(null);
@@ -233,6 +237,14 @@ export function GameProvider({ children }: { children: ReactNode }) {
     store: () => {
       if (!storeRef.current) throw new Error('Still loading. Try again in a moment.');
       return storeRef.current;
+    },
+    saveRoutineList: async (routines) => {
+      await withStore((s) => saveRoutines(s, routines));
+      await refresh();
+    },
+    saveCustomExerciseList: async (list) => {
+      await withStore((s) => saveCustomExercises(s, list));
+      await refresh();
     },
   };
 

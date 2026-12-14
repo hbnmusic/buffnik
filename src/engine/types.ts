@@ -8,6 +8,13 @@ export interface StrengthSet {
   weightKg: number;
   reps: number;
   warmup?: boolean;
+  /** A drop set, or a set taken to failure. */
+  tag?: 'drop' | 'failure';
+  /** Help from an assisted machine, in kg (less is better). weightKg is 0 for these sets. */
+  assistKg?: number;
+  /** Timed sets (planks, cardio). */
+  seconds?: number;
+  distanceKm?: number;
 }
 
 /** One merged workout, after dedup across sources. Dates are local 'YYYY-MM-DD'. */
@@ -41,6 +48,7 @@ export interface BodyCompReading {
   weightKg: number;
   bodyFatPct?: number;
   leanMassKg?: number;
+  boneMassKg?: number;
 }
 
 export type Stats = Record<StatKey, number>;

@@ -1,11 +1,104 @@
+import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, Text, TextInput, View } from 'react-native';
+import { Alert, Pressable, Text, TextInput, View } from 'react-native';
 
-import { CONFIG, type ActivityEvent } from '@/engine';
+import { CONFIG, normalizeExercise, type ActivityEvent } from '@/engine';
 import { originLabel } from '@/data/originSummary';
+import { formatTime, newWorkout, workoutFromRoutine, workoutNameFor, type Routine } from '@/data/workoutLog';
 import { useGame } from '@/state/GameProvider';
+import { useNow, useWorkout } from '@/state/WorkoutProvider';
 import { shortDate } from '@/ui/format';
 import { Btn, C, Card, inputStyle, Row, Screen, t } from '@/ui/theme';
+
+/** Exercise names in a workout, in order, without repeats. */
+function exerciseNames(w: ActivityEvent): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const s of w.sets ?? []) {
+    const k = normalizeExercise(s.exercise);
+    if (!seen.has(k)) {
+      seen.add(k);
+      out.push(s.exercise);
+    }
+  }
+  return out;
+}
+
+function ActiveCard() {
+  const { active } = useWorkout();
+  const now = useNow(1000);
+  if (!active) return null;
+  const done = active.exercises.reduce((n, e) => n + e.sets.filter((x) => x.done).length, 0);
+  return (
+    <Pressable onPress={() => router.push('/workout')}>
+      <Card style={{ borderWidth: 1, borderColor: C.good }}>
+        <Row left={`In progress: ${active.name}`} right={formatTime((now - active.startedMs) / 1000)} rightColor={C.good} />
+        <Text style={t.small}>
+          {done} set{done === 1 ? '' : 's'} ticked · tap to go back to it
+        </Text>
+      </Card>
+    </Pressable>
+  );
+}
+
+function TrainSection() {
+  const { loaded } = useGame();
+  const { active, ready, start } = useWorkout();
+  if (!loaded) return null;
+  const unit = loaded.strongUnit;
+
+  const begin = (make: () => ReturnType<typeof newWorkout>) => {
+    if (active) {
+      Alert.alert('Workout in progress', `Finish or discard "${active.name}" first.`, [
+        { text: 'Go to it', onPress: () => router.push('/workout') },
+        { text: 'OK', style: 'cancel' },
+      ]);
+      return;
+    }
+    start(make());
+    router.push('/workout');
+  };
+  const startEmpty = () => begin(() => newWorkout(Date.now(), unit, workoutNameFor(Date.now())));
+  const startRoutine = (r: Routine) => begin(() => workoutFromRoutine(r, Date.now(), unit));
+
+  return (
+    <>
+      {ready && active ? <ActiveCard /> : <Btn label="Start an empty workout" onPress={startEmpty} disabled={!ready} />}
+      <Card title="Routines">
+        {loaded.routines.length === 0 && <Text style={t.muted}>No routines yet. Make one, or save a finished workout as one.</Text>}
+        {loaded.routines.map((r) => (
+          <View key={r.id} style={{ gap: 6, paddingVertical: 4 }}>
+            <Pressable onPress={() => router.push({ pathname: '/routine', params: { id: r.id } })}>
+              <Text style={t.h2}>{r.name}</Text>
+              <Text style={t.small} numberOfLines={2}>
+                {r.exercises.map((e) => `${e.sets} × ${e.name}`).join(', ') || 'No exercises'}
+              </Text>
+            </Pressable>
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <View style={{ flex: 1 }}>
+                <Btn label="Start" onPress={() => startRoutine(r)} disabled={!ready || r.exercises.length === 0} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Btn label="Edit" onPress={() => router.push({ pathname: '/routine', params: { id: r.id } })} secondary />
+              </View>
+            </View>
+          </View>
+        ))}
+        <Btn label="+ New routine" onPress={() => router.push('/routine')} secondary />
+      </Card>
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <View style={{ flex: 1 }}>
+          <Btn label="Exercises & charts" onPress={() => router.push('/exercises')} secondary />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Btn label="Body" onPress={() => router.push('/body')} secondary />
+        </View>
+      </View>
+      <Btn label="Log a swim, class or other activity" onPress={() => router.push('/log-workout')} secondary />
+      <Text style={[t.h2, { marginTop: 8 }]}>History</Text>
+    </>
+  );
+}
 
 function WorkoutCard({ w, editable }: { w: ActivityEvent; editable: boolean }) {
   const { setWorkoutLength } = useGame();
@@ -52,6 +145,11 @@ function WorkoutCard({ w, editable }: { w: ActivityEvent; editable: boolean }) {
             .filter(Boolean)
             .join(' · ')}
         </Text>
+        {w.sets && w.sets.length > 0 && (
+          <Text style={t.small} numberOfLines={2}>
+            {exerciseNames(w).join(', ')}
+          </Text>
+        )}
         {note && <Text style={[t.small, tooShort && { color: C.gold }]}>{note}</Text>}
         {open && (
           <View style={{ gap: 8, marginTop: 4 }}>
@@ -76,7 +174,8 @@ export default function Workouts() {
 
   return (
     <Screen>
-      {counted.length === 0 && <Text style={t.muted}>No workouts yet this game. Sync, import from Strong, or log one.</Text>}
+      <TrainSection />
+      {counted.length === 0 && <Text style={t.muted}>No workouts yet this game. Start one above, sync, or import from Strong.</Text>}
       {counted.length > 0 && (
         <Text style={t.small}>
           A workout counts when it lasts {CONFIG.minCreditedMinutes} minutes or more. Tap a workout to set its real length.

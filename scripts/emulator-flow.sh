@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# Runs inside the Android emulator after emulator-smoke.sh: walks through the workout logger like a person would,
+# printing the text on screen at each step, and saves screenshots. Never fails the job; read the log.
+set -u
+mkdir -p shots
+ui() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml > ui.xml 2>/dev/null; }
+texts() {
+  ui
+  echo "--- screen: $1"
+  grep -o 'text="[^"]*"' ui.xml | sed -e 's/^text="//' -e 's/"$//' | grep -v '^$' | head -80 | tr '\n' '|'
+  echo
+  adb exec-out screencap -p > "shots/$1.png" 2>/dev/null
+}
+center_of() { # $1 = bounds "[x1,y1][x2,y2]"
+  echo "$1" | sed -E 's/\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]/\1 \2 \3 \4/' | awk '{ printf "%d %d", ($1+$3)/2, ($2+$4)/2 }'
+}
+tap_text() {
+  ui
+  local b
+  b=$(grep -o "text=\"$1\"[^>]*bounds=\"[^\"]*\"" ui.xml | head -1 | grep -o 'bounds="[^"]*"' | sed -e 's/bounds="//' -e 's/"$//')
+  if [ -z "$b" ]; then echo "!!! could not find text: $1"; return 1; fi
+  # shellcheck disable=SC2046
+  adb shell input tap $(center_of "$b")
+  echo ">>> tapped: $1"
+}
+tap_edit() { # $1 = index of the EditText on screen (0-based)
+  ui
+  local b
+  b=$(grep -o 'class="android.widget.EditText"[^>]*bounds="[^"]*"' ui.xml | sed -n "$(( $1 + 1 ))p" | grep -o 'bounds="[^"]*"' | sed -e 's/bounds="//' -e 's/"$//')
+  if [ -z "$b" ]; then echo "!!! no EditText $1"; return 1; fi
+  # shellcheck disable=SC2046
+  adb shell input tap $(center_of "$b")
+}
+link() { adb shell am start -a android.intent.action.VIEW -d "$1" com.buffnik.app >/dev/null; sleep 6; }
+
+echo "=== logger flow ==="
+link "buffnik://workouts"
+texts train
+tap_text "Start an empty workout"; sleep 5
+texts workout-empty
+tap_text "+ Add exercise"; sleep 4
+texts picker
+tap_text "Bench Press (Barbell)"; sleep 4
+texts workout-bench
+tap_edit 1 && adb shell input text 135 && sleep 1
+tap_edit 2 && adb shell input text 8 && sleep 1
+adb shell input keyevent 111; sleep 1
+texts workout-typed
+tap_text "✓"; sleep 3
+texts workout-ticked
+tap_text "+ Add set"; sleep 2
+tap_text "Finish workout"; sleep 2
+texts finish-confirm
+tap_text "FINISH" || tap_text "Finish"; sleep 6
+texts summary
+tap_text "Save as a routine"; sleep 3
+texts summary-saved
+tap_text "Done"; sleep 4
+texts train-after
+link "buffnik://exercises"
+texts exercises
+tap_text "Bench Press (Barbell)"; sleep 5
+texts exercise-detail
+link "buffnik://body"
+texts body
+link "buffnik://routine"
+texts routine-new
+echo "=== app still running? ==="
+adb shell pidof com.buffnik.app || echo "NOT RUNNING"
+adb logcat -d > emulator-logcat-flow.txt
+echo "=== JS errors and crashes during the flow ==="
+grep -n -E "FATAL EXCEPTION|ReactNativeJS.*(Error|Exception|Warning)|has died|Invariant" emulator-logcat-flow.txt | head -60

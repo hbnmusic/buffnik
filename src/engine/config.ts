@@ -34,6 +34,14 @@ export const CONFIG = {
     recoveryRestDay: 5,
   },
 
+  /** The workout logger. */
+  training: {
+    /** Rest after a set, in seconds, unless the exercise or routine says otherwise. */
+    defaultRestSec: 90,
+    /** Rest lengths offered when you tap the rest time of an exercise. 0 turns the timer off for it. */
+    restChoicesSec: [0, 30, 60, 90, 120, 150, 180, 240, 300],
+  },
+
   /** Turning Health Connect records into workouts. PROPOSAL values until confirmed. */
   ingest: {
     /** An auto-detected walk counts as a workout only if it lasts at least this long (after merging). */

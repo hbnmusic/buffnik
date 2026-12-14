@@ -284,6 +284,7 @@ export interface BodyInput {
   weights: { timeMs: number; kg: number }[];
   bodyFat: { timeMs: number; pct: number }[];
   leanMass: { timeMs: number; kg: number }[];
+  boneMass?: { timeMs: number; kg: number }[];
 }
 
 /** One reading per local date: the last weigh-in of the day, with that day's body fat and lean mass. */
@@ -299,15 +300,18 @@ export function buildBodyComp(input: BodyInput, localDate: LocalDate = deviceLoc
   };
   const fat = lastPerDate(input.bodyFat);
   const lean = lastPerDate(input.leanMass);
+  const bone = lastPerDate(input.boneMass ?? []);
   const out: BodyCompReading[] = [];
   for (const [date, w] of lastPerDate(input.weights)) {
     const f = fat.get(date);
     const l = lean.get(date);
+    const b = bone.get(date);
     out.push({
       date,
       weightKg: Math.round(w.kg * 100) / 100,
       ...(f ? { bodyFatPct: Math.round(f.pct * 10) / 10 } : {}),
       ...(l ? { leanMassKg: Math.round(l.kg * 100) / 100 } : {}),
+      ...(b ? { boneMassKg: Math.round(b.kg * 100) / 100 } : {}),
     });
   }
   return out.sort((a, b) => a.date.localeCompare(b.date));

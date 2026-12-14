@@ -37,9 +37,12 @@ jobs:
           arch: x86_64
           target: google_apis
           disable-animations: true
-          script: bash scripts/emulator-smoke.sh android/app/build/outputs/apk/release/app-release.apk
+          script: bash scripts/emulator-smoke.sh android/app/build/outputs/apk/release/app-release.apk && bash scripts/emulator-flow.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: emulator-logcat
-          path: emulator-logcat.txt
+          path: |
+            emulator-logcat.txt
+            emulator-logcat-flow.txt
+            shots/

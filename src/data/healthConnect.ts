@@ -33,6 +33,7 @@ export const READ_TYPES = [
   'Weight',
   'BodyFat',
   'LeanBodyMass',
+  'BoneMass',
 ] as const satisfies readonly RecordType[];
 
 export type ReadType = (typeof READ_TYPES)[number];
@@ -193,6 +194,13 @@ async function heartRateSamples(startTime: string, endTime: string): Promise<HrS
   }
 }
 
+/** Heart rate during a time window as minutes per bucket, or undefined if nothing recorded it (no ring worn, or not synced yet). */
+export async function heartRateHistogramFor(startMs: number, endMs: number): Promise<Record<string, number> | undefined> {
+  await initialize();
+  const samples = await heartRateSamples(new Date(startMs).toISOString(), new Date(endMs).toISOString());
+  return samples ? hrHistogram(samples, startMs, endMs) : undefined;
+}
+
 /** Read the last `days` days of Health Connect data and turn it into what the game counts. */
 export async function readHealthSnapshot(days = 30, now = new Date()): Promise<HealthSnapshot> {
   await initialize();
@@ -287,6 +295,15 @@ export async function readHealthSnapshot(days = 30, now = new Date()): Promise<H
     [] as { timeMs: number; kg: number }[],
   );
 
+  // Bone mass lets Buffnik show the muscle mass Renpho shows (fat-free mass minus bone). It is optional: a missing
+  // permission or no data is not an error.
+  let boneMass: { timeMs: number; kg: number }[] = [];
+  try {
+    boneMass = (await readAll('BoneMass', startTime, endTime, 5)).records.map((r) => ({ timeMs: Date.parse(r.time), kg: r.mass.inKilograms }));
+  } catch {
+    boneMass = [];
+  }
+
   const { workouts, walks } = buildActivityEvents(sessions);
   return {
     from: startTime,
@@ -295,7 +312,7 @@ export async function readHealthSnapshot(days = 30, now = new Date()): Promise<H
     workouts,
     walks,
     recovery: buildDailyRecovery({ sleep, hrv, steps }),
-    body: buildBodyComp({ weights, bodyFat, leanMass }),
+    body: buildBodyComp({ weights, bodyFat, leanMass, boneMass }),
     errors,
   };
 }

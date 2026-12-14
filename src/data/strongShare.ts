@@ -119,9 +119,11 @@ export function parseStrongShare(text: string, unit: WeightUnit = 'lb'): ParseRe
     if (w) {
       const lineUnit: WeightUnit = w[2].toLowerCase().startsWith('kg') ? 'kg' : 'lb';
       unitSeen ??= lineUnit;
-      const value = Math.max(0, parseFloat(w[1].replace(',', '.')));
-      const kg = lineUnit === 'lb' ? value / LB_PER_KG : value;
-      sets.push({ exercise, weightKg: Math.round(kg * 100) / 100, reps: Number(w[3]), warmup });
+      const value = parseFloat(w[1].replace(',', '.'));
+      const kg = Math.round((Math.abs(value) / (lineUnit === 'lb' ? LB_PER_KG : 1)) * 1000) / 1000;
+      // A negative weight is assistance (assisted pull-ups and dips): bodyweight, with the help kept for charts.
+      if (value < 0) sets.push({ exercise, weightKg: 0, reps: Number(w[3]), warmup, assistKg: kg });
+      else sets.push({ exercise, weightKg: Math.round(kg * 100) / 100, reps: Number(w[3]), warmup });
       continue;
     }
     const r = body.match(REPS_ONLY);

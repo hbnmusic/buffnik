@@ -6,7 +6,9 @@ import {
   CONFIG,
   LB_PER_KG,
   addDays,
+  applySets,
   checkRedeem,
+  normalizeExercise,
   redeem,
   replay,
   type ActivityEvent,
@@ -15,6 +17,8 @@ import {
   type DailyRecovery,
   type GameInputs,
   type GameState,
+  type LootDrop,
+  type PrBook,
   type Purchase,
   type ShopItem,
 } from '../engine';
@@ -22,6 +26,8 @@ import { applyDurationOverrides, buildActivityEvents, deviceLocalDate, strongToR
 import { looksLikeStrongCsv, parseStrongCsv, type WeightUnit } from '../data/strongCsv';
 import { looksLikeStrongShare, parseStrongShare } from '../data/strongShare';
 import type { PackManifest } from '../data/packs';
+import { parseCustomExercises, type ExerciseDef } from '../data/exercises';
+import { finishWorkout, parseActiveWorkout, parseRoutines, type ActiveWorkout, type Routine } from '../data/workoutLog';
 import { addCharacter, loadBook, MAX_CHARACTERS, repairLooks, saveBook, updateCharacter, type CharacterBook } from './characters';
 import { fetchWishlist, type FetchLike } from '../data/steam';
 import { loadCatalog, loadSteamCache, saveSteamCache, steamItems, type SteamCache } from './catalog';
@@ -58,6 +64,10 @@ export interface Loaded {
   /** The editable treats (without Steam games). */
   catalog: ShopItem[];
   steam: SteamCache | null;
+  /** Body readings (scale and hand-entered), oldest first. */
+  body: BodyCompReading[];
+  routines: Routine[];
+  customExercises: ExerciseDef[];
 }
 
 /** The game starts on the day the app first runs; everything earlier is baseline only. */
@@ -92,7 +102,7 @@ export async function setWorkoutDuration(store: Store, workoutId: string, minute
 
 export async function loadGame(store: Store, today = todayLocal()): Promise<Loaded> {
   const startDate = await ensureStartDate(store, today);
-  const [sessions, recovery, body, purchases, lastSync, strongUnit, settings, lastBackup, packs, book, catalog, steam] = await Promise.all([
+  const [sessions, recovery, body, purchases, lastSync, strongUnit, settings, lastBackup, packs, book, catalog, steam, routinesRaw, customRaw] = await Promise.all([
     store.listSessions(),
     store.listRecovery(),
     store.listBody(),
@@ -105,6 +115,8 @@ export async function loadGame(store: Store, today = todayLocal()): Promise<Load
     loadBook(store),
     loadCatalog(store),
     loadSteamCache(store),
+    store.getMeta('routines'),
+    store.getMeta('customExercises'),
   ]);
   const built = buildActivityEvents(sessions, deviceLocalDate, settings.maxHr);
   const workouts = applyDurationOverrides(built.workouts, await loadDurationOverrides(store));
@@ -140,7 +152,76 @@ export async function loadGame(store: Store, today = todayLocal()): Promise<Load
     catalog,
     steam,
     shopItems: [...catalog, ...steamItems(steam?.games ?? [])],
+    body: [...body].sort((a, b) => a.date.localeCompare(b.date)),
+    routines: parseRoutines(routinesRaw),
+    customExercises: parseCustomExercises(customRaw),
   };
+}
+
+// ---------- workout logger ----------
+
+export async function saveRoutines(store: Store, routines: Routine[]): Promise<void> {
+  await store.setMeta('routines', JSON.stringify(routines));
+}
+
+export async function saveCustomExercises(store: Store, list: ExerciseDef[]): Promise<void> {
+  await store.setMeta('customExercises', JSON.stringify(list.map(({ custom: _c, ...d }) => d)));
+}
+
+export async function loadActiveWorkout(store: Store): Promise<ActiveWorkout | null> {
+  return parseActiveWorkout(await store.getMeta('activeWorkout'));
+}
+
+/** Keep the workout in progress, so closing the app or a restart never loses it. null clears it. */
+export async function saveActiveWorkout(store: Store, w: ActiveWorkout | null): Promise<void> {
+  await store.setMeta('activeWorkout', w ? JSON.stringify(w) : '');
+}
+
+export interface FinishSummary {
+  minutes: number;
+  sets: number;
+  /** Long enough to count toward the week, XP and stats. */
+  counted: boolean;
+  xp: number;
+  coins: number;
+  levelBefore: number;
+  levelAfter: number;
+  prs: { exercise: string; previousKg: number; nextKg: number }[];
+  loot: string[];
+}
+
+/** Save a finished workout into the game and report what it earned. */
+export async function finishLoggedWorkout(store: Store, w: ActiveWorkout, endMs = Date.now(), today = todayLocal()): Promise<FinishSummary> {
+  const done = finishWorkout(w, endMs);
+  if (!done.ok) throw new Error(done.reason);
+  const before = await loadGame(store, today);
+
+  // Personal records against everything logged before this workout (estimated 1-rep max).
+  let book: PrBook = {};
+  for (const past of [...before.workouts].reverse()) if (past.sets?.length) book = applySets(book, past.sets, true).book;
+  const prs = applySets(book, done.result.sets).prs.map((p) => ({ exercise: done.result.sets.find((x) => normalizeExercise(x.exercise) === p.exercise)?.exercise ?? p.exercise, previousKg: p.previous ?? 0, nextKg: p.next }));
+
+  await store.upsertSessions('manual', [done.result.session]);
+  await saveActiveWorkout(store, null);
+  const after = await loadGame(store, today);
+  const event = after.workouts.find((x) => x.id === done.result.session.id);
+  return {
+    minutes: done.result.minutes,
+    sets: done.result.sets.length,
+    counted: !!event && event.durationMin >= CONFIG.minCreditedMinutes,
+    xp: Math.round(after.state.totalXp - before.state.totalXp),
+    coins: Math.round(after.state.coins - before.state.coins),
+    levelBefore: before.state.level.level,
+    levelAfter: after.state.level.level,
+    prs,
+    loot: after.state.drops.filter((d) => d.eventId === done.result.session.id).map((d) => describeDropShort(d.drop)),
+  };
+}
+
+function describeDropShort(drop: LootDrop): string {
+  const r = drop.reward;
+  const what = r.type === 'coins' ? `${r.amount} coins` : r.type === 'freeze' ? 'a streak freeze' : r.type === 'voucher' ? `a $${r.usd} voucher` : `a ${r.rarity} look`;
+  return `${drop.rarity} drop: ${what}`;
 }
 
 /** Inputs for the notification planner. */

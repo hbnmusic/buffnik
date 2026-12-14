@@ -1,5 +1,5 @@
 /** Reads Health Connect and stores the result. Device only (native module). */
-import { availability, connect, grantedTypes, readHealthSnapshot, READ_TYPES } from '../data/healthConnect';
+import { availability, connect, grantedTypes, heartRateHistogramFor, readHealthSnapshot, READ_TYPES } from '../data/healthConnect';
 import { applyHealthData } from './service';
 import type { Store } from './store';
 
@@ -30,10 +30,27 @@ export async function syncFromHealthConnect(store: Store, askPermission: boolean
       recovery: snap.recovery,
       body: snap.body,
     });
+    if (granted.has('HeartRate')) await addHeartRateToLoggedWorkouts(store);
     return snap.errors.length
       ? { ok: true, message: `Synced, but some data could not be read: ${snap.errors.join('; ')}` }
       : { ok: true, message: 'Synced with Health Connect.' };
   } catch (e) {
     return { ok: false, message: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+/**
+ * Workouts logged in Buffnik have no heart rate of their own. Once the ring's readings for that time reach Health
+ * Connect, attach them, so hard minutes count as they do for other workouts. Only the last week is checked.
+ */
+async function addHeartRateToLoggedWorkouts(store: Store, now = Date.now()): Promise<void> {
+  const pending = (await store.listSessions()).filter((s) => s.id.startsWith('log:') && !s.hrHist && s.endMs < now - 5 * 60_000 && s.endMs > now - 7 * 86_400_000);
+  for (const s of pending) {
+    try {
+      const hist = await heartRateHistogramFor(s.startMs, s.endMs);
+      if (hist) await store.upsertSessions('manual', [{ ...s, hrHist: hist }]);
+    } catch {
+      // Try again at the next sync.
+    }
   }
 }

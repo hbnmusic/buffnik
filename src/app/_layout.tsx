@@ -7,6 +7,7 @@ import { GameProvider } from '@/state/GameProvider';
 import '@/state/background';
 import { configureNotifications } from '@/state/notify';
 import { ShareHandler } from '@/state/ShareHandler';
+import { WorkoutProvider } from '@/state/WorkoutProvider';
 
 configureNotifications();
 
@@ -14,6 +15,7 @@ export default function RootLayout() {
   return (
     <ShareIntentProvider>
     <GameProvider>
+    <WorkoutProvider>
       <ShareHandler />
       <StatusBar style="light" />
       <Stack
@@ -31,7 +33,13 @@ export default function RootLayout() {
         <Stack.Screen name="edit-shop" options={{ title: 'Edit treats' }} />
         <Stack.Screen name="settings" options={{ title: 'Settings' }} />
         <Stack.Screen name="diagnostics" options={{ title: 'Data sources' }} />
+        <Stack.Screen name="workout" options={{ title: 'Workout' }} />
+        <Stack.Screen name="routine" options={{ title: 'Routine' }} />
+        <Stack.Screen name="exercises" options={{ title: 'Exercises' }} />
+        <Stack.Screen name="exercise" options={{ title: 'Exercise' }} />
+        <Stack.Screen name="body" options={{ title: 'Body' }} />
       </Stack>
+    </WorkoutProvider>
     </GameProvider>
     </ShareIntentProvider>
   );

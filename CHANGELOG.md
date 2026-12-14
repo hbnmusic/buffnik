@@ -1,5 +1,16 @@
 # Changelog
 
+## Build 16
+- **Log workouts in Buffnik.** The Workouts tab is now **Train**. Start an empty workout or a routine, add exercises, and tick sets. Empty fields use the grey value (the routine's target, or the same set last time), so you can tick straight through. Tap a set number to mark it warm-up, drop or failure; hold it to delete the set. The workout keeps its real start and end time, so it counts like any other workout (20 minutes or more). A workout in progress survives closing the app.
+- **Rest timer.** Ticking a set starts the exercise's rest (90 seconds unless you change it; tap the rest time on an exercise to change it). The timer shows at the top with −15, +15 and Skip, and a notification alerts you when rest is over, also with the screen off (needs notifications allowed in Settings).
+- **Routines, unlimited.** Make and edit routines (sets, warm-up sets, reps, optional weight, rest per exercise), start them, and save a finished workout as a routine or update its routine with today's exercises.
+- **Exercise list.** About 150 common exercises named the way Strong names them, so they join up with your Strong history, plus every exercise in your history and your own.
+- **Charts.** Train → Exercises & charts: for each exercise, estimated 1-rep max, heaviest weight and volume (reps for bodyweight, assistance for assisted exercises, time and distance for cardio) over 3 months, 1 year or all time, with records and history. Tap the chart to read a day.
+- **Body.** Train → Body: weight, body fat, muscle mass and fat-free mass over time. Muscle mass is worked out the way Renpho shows it (fat-free mass minus bone mass). Buffnik now also reads bone mass from Health Connect; without it, muscle mass is estimated at 95% of fat-free mass [inference: from one Renpho reading] and shown hollow.
+- **After a workout:** length, sets, XP, coins, level-ups, new personal records and loot.
+- **Heart rate** from the ring is added to workouts logged in Buffnik once it reaches Health Connect, so hard minutes count.
+- Assisted sets shared from Strong (for example "-70 lb") keep the assistance, for the assisted chart.
+
 ## Build 15
 - **Share one workout from Strong.** Open a workout in Strong, tap Share and choose Buffnik. The text Strong sends ("Set 1: 55 lb × 12 reps" lines) now imports straight away. Before, only the CSV from Export Strong Data worked, and a shared workout showed "That did not look like a Strong export".
   - Assisted sets ("-70 lb") count as bodyweight. Timed sets such as Stairmaster or Walking add their minutes to the workout's length. Warm-up sets marked W are recognised.

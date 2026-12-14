@@ -1,0 +1,138 @@
+/**
+ * The workout in progress. Kept apart from the game state so typing a rep count does not redraw every screen.
+ * Every change is saved (shortly after the last edit), so closing the app or a restart never loses a workout, and
+ * the rest timer is mirrored by a notification that fires with the screen off.
+ */
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { AppState } from 'react-native';
+
+import type { ActiveWorkout } from '../data/workoutLog';
+import { useGame } from './GameProvider';
+import { cancelRestAlert, scheduleRestAlert } from './notify';
+import { finishLoggedWorkout, loadActiveWorkout, saveActiveWorkout, type FinishSummary } from './service';
+
+interface WorkoutContextValue {
+  active: ActiveWorkout | null;
+  /** False until the saved workout (if any) has been read. */
+  ready: boolean;
+  start: (w: ActiveWorkout) => void;
+  update: (fn: (w: ActiveWorkout) => ActiveWorkout) => void;
+  discard: () => Promise<void>;
+  finish: () => Promise<FinishSummary>;
+}
+
+const WorkoutContext = createContext<WorkoutContextValue | null>(null);
+
+export function useWorkout(): WorkoutContextValue {
+  const ctx = useContext(WorkoutContext);
+  if (!ctx) throw new Error('useWorkout must be used inside WorkoutProvider');
+  return ctx;
+}
+
+export function WorkoutProvider({ children }: { children: ReactNode }) {
+  const game = useGame();
+  const [active, setActive] = useState<ActiveWorkout | null>(null);
+  const [ready, setReady] = useState(false);
+  const latest = useRef<ActiveWorkout | null>(null);
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const storeReady = game.loaded !== null;
+  const loadStarted = useRef(false);
+
+  useEffect(() => {
+    if (!storeReady || loadStarted.current) return;
+    loadStarted.current = true;
+    (async () => {
+      try {
+        const w = await loadActiveWorkout(game.store());
+        latest.current = w;
+        setActive(w);
+      } finally {
+        setReady(true);
+      }
+    })();
+  }, [storeReady, game]);
+
+  const persistNow = useCallback(async () => {
+    if (saveTimer.current) {
+      clearTimeout(saveTimer.current);
+      saveTimer.current = null;
+    }
+    try {
+      await saveActiveWorkout(game.store(), latest.current);
+    } catch {
+      // The store is not open yet; the next change saves again.
+    }
+  }, [game]);
+
+  const persistSoon = useCallback(() => {
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    saveTimer.current = setTimeout(() => void persistNow(), 400);
+  }, [persistNow]);
+
+  // Save straight away when the app goes to the background.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s !== 'active' && saveTimer.current) void persistNow();
+    });
+    return () => sub.remove();
+  }, [persistNow]);
+
+  // Mirror the rest timer with a notification.
+  const restEnds = active?.restEndsMs;
+  const restAfter = active?.restAfter;
+  useEffect(() => {
+    if (restEnds && restEnds > Date.now()) void scheduleRestAlert(new Date(restEnds), restAfter ?? 'your next set');
+    else void cancelRestAlert();
+  }, [restEnds, restAfter]);
+
+  const start = useCallback(
+    (w: ActiveWorkout) => {
+      latest.current = w;
+      setActive(w);
+      void persistNow();
+    },
+    [persistNow],
+  );
+
+  const update = useCallback(
+    (fn: (w: ActiveWorkout) => ActiveWorkout) => {
+      const cur = latest.current;
+      if (!cur) return;
+      const next = fn(cur);
+      latest.current = next;
+      setActive(next);
+      persistSoon();
+    },
+    [persistSoon],
+  );
+
+  const discard = useCallback(async () => {
+    latest.current = null;
+    setActive(null);
+    await cancelRestAlert();
+    await persistNow();
+  }, [persistNow]);
+
+  const finish = useCallback(async () => {
+    const cur = latest.current;
+    if (!cur) throw new Error('There is no workout in progress.');
+    const summary = await finishLoggedWorkout(game.store(), cur);
+    latest.current = null;
+    setActive(null);
+    await cancelRestAlert();
+    await game.reload();
+    return summary;
+  }, [game]);
+
+  return <WorkoutContext.Provider value={{ active, ready, start, update, discard, finish }}>{children}</WorkoutContext.Provider>;
+}
+
+/** The current time, updated every `ms`, for running clocks. */
+export function useNow(ms = 1000): number {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), ms);
+    return () => clearInterval(id);
+  }, [ms]);
+  return now;
+}

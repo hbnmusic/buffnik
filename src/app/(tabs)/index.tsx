@@ -6,11 +6,13 @@ import { activeCharacter } from '@/state/characters';
 import { CharacterView } from '@/ui/CharacterView';
 import { wornGear } from '@/ui/gearPlacement';
 import { useGame } from '@/state/GameProvider';
+import { useWorkout } from '@/state/WorkoutProvider';
 import { describeDrop, shortDate, STAT_NAMES } from '@/ui/format';
 import { Bar, Btn, C, Card, Row, Screen, t } from '@/ui/theme';
 
 export default function Home() {
   const { loaded, error, syncing, syncMessage, sync } = useGame();
+  const { active } = useWorkout();
 
   if (error) {
     return (
@@ -89,7 +91,8 @@ export default function Home() {
 
       <Btn label={syncing ? 'Syncing…' : 'Sync Health Connect'} onPress={() => sync(true)} disabled={syncing} />
       {syncMessage && <Text style={t.small}>{syncMessage}</Text>}
-      <Btn label="Log a workout" onPress={() => router.push('/log-workout')} secondary />
+      <Btn label={active ? `Back to your workout: ${active.name}` : 'Start a workout'} onPress={() => router.push(active ? '/workout' : '/workouts')} />
+      <Btn label="Log a swim, class or other activity" onPress={() => router.push('/log-workout')} secondary />
       <Btn label="Log your weight" onPress={() => router.push('/log-weight')} secondary />
       <Btn label="Import from Strong" onPress={() => router.push('/import-strong')} secondary />
       <Btn label="Data sources" onPress={() => router.push('/diagnostics')} secondary />

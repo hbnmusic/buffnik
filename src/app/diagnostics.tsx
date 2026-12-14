@@ -18,6 +18,7 @@ const LABELS: Record<string, string> = {
   Weight: 'Weight',
   BodyFat: 'Body fat',
   LeanBodyMass: 'Lean mass',
+  BoneMass: 'Bone mass',
 };
 
 /** Shows which app wrote which kind of data in the last 30 days. */
