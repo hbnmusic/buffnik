@@ -190,6 +190,9 @@ test('routines: start from a routine, save a workout as one, and notice changes'
   assert.equal(w.exercises[0].sets[0].target, undefined);
   assert.equal(w.exercises[1].sets[0].target, undefined);
   assert.equal(differsFromRoutine(w, routine), false);
+  // An added set repeats the set above it when there is no target or history for it.
+  assert.deepEqual(placeholderFor({ weight: '', reps: '', time: '', distance: '', done: false }, undefined, { weight: 135, reps: 8 }), { weight: 135, reps: 8 });
+  assert.deepEqual(placeholderFor({ weight: '', reps: '', time: '', distance: '', done: false }, { weight: 130, reps: 10 }, { weight: 135, reps: 8 }), { weight: 130, reps: 10 });
   // Ticking a routine set with nothing typed uses the target over last time.
   const t = placeholderFor(w.exercises[0].sets[1], { weight: 130, reps: 10 });
   assert.deepEqual(t, { weight: 135, reps: 8 });

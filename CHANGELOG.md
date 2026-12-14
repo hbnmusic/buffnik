@@ -1,7 +1,7 @@
 # Changelog
 
 ## Build 16
-- **Log workouts in Buffnik.** The Workouts tab is now **Train**. Start an empty workout or a routine, add exercises, and tick sets. Empty fields use the grey value (the routine's target, or the same set last time), so you can tick straight through. Tap a set number to mark it warm-up, drop or failure; hold it to delete the set. The workout keeps its real start and end time, so it counts like any other workout (20 minutes or more). A workout in progress survives closing the app.
+- **Log workouts in Buffnik.** The Workouts tab is now **Train**. Start an empty workout or a routine, add exercises, and tick sets. Empty fields use the grey value (the routine's target, the same set last time, or the set above), so you can tick straight through. Ticking a set closes the keyboard. Tap a set number to mark it warm-up, drop or failure; hold it to delete the set. The workout keeps its real start and end time, so it counts like any other workout (20 minutes or more). A workout in progress survives closing the app.
 - **Rest timer.** Ticking a set starts the exercise's rest (90 seconds unless you change it; tap the rest time on an exercise to change it). The timer shows at the top with −15, +15 and Skip, and a notification alerts you when rest is over, also with the screen off (needs notifications allowed in Settings).
 - **Routines, unlimited.** Make and edit routines (sets, warm-up sets, reps, optional weight, rest per exercise), start them, and save a finished workout as a routine or update its routine with today's exercises.
 - **Exercise list.** About 150 common exercises named the way Strong names them, so they join up with your Strong history, plus every exercise in your history and your own.

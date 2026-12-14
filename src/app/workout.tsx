@@ -19,6 +19,7 @@ import {
   previousValues,
   removeExercise,
   removeSet,
+  resolvedValues,
   restRemainingSec,
   routineFromWorkout,
   setLabel,
@@ -118,7 +119,8 @@ function ExerciseCard({ w, i, previous, onError }: { w: ActiveWorkout; i: number
 
       {e.sets.map((x, s) => {
         const prev = previous[s];
-        const ph = placeholderFor(x, prev);
+        const above = s > 0 ? resolvedValues(e.sets[s - 1], placeholderFor(e.sets[s - 1], previous[s - 1])) : undefined;
+        const ph = placeholderFor(x, prev, x.tag === 'warmup' ? undefined : above);
         const firstValue = e.kind === 'duration' || e.kind === 'cardio' ? x.time : x.weight;
         const firstPh = e.kind === 'duration' || e.kind === 'cardio' ? (ph.seconds ? formatTime(ph.seconds) : '0:00') : ph.weight !== undefined ? String(ph.weight) : e.kind === 'weight' ? '0' : '';
         const firstKey = e.kind === 'duration' || e.kind === 'cardio' ? 'time' : 'weight';

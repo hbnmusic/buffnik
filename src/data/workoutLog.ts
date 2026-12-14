@@ -255,9 +255,12 @@ export function setLabel(e: LogExercise, s: number): string {
   return String(e.sets.slice(0, s + 1).filter((y) => !y.tag || y.tag === 'drop' || y.tag === 'failure').length);
 }
 
-/** What an empty field falls back to: the routine's target, otherwise the same set last time. */
-export function placeholderFor(set: LogSet, previous: SetValues | undefined): SetValues {
-  return { ...(previous ?? {}), ...(set.target ?? {}) };
+/**
+ * What an empty field falls back to: the routine's target, otherwise the same set last time, otherwise the set just
+ * above it in this workout (so an added set repeats the one before).
+ */
+export function placeholderFor(set: LogSet, previous: SetValues | undefined, setAbove?: SetValues): SetValues {
+  return { ...(setAbove ?? {}), ...(previous ?? {}), ...(set.target ?? {}) };
 }
 
 /** The values a set will be saved with: what was typed, or else the placeholder. */
