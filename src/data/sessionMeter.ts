@@ -26,7 +26,10 @@ import {
   type SessionType,
   type TrainingPlan,
 } from './training';
-import { parseTime, type ActiveWorkout } from './workoutLog';
+import { guessKind } from './exercises';
+import type { WeightUnit } from './strongCsv';
+import { formatTime, parseTime, type ActiveWorkout, type LogExercise } from './workoutLog';
+import type { StrengthSet } from '../engine/types';
 
 export type Group = 'chest' | 'back' | 'shoulders' | 'arms' | 'legs' | 'core';
 export const GROUPS: Group[] = ['chest', 'back', 'shoulders', 'arms', 'legs', 'core'];
@@ -247,6 +250,28 @@ export function workoutMeter(w: ActiveWorkout, targets: SessionTargets): Meter {
   else if (doneAll === 0) detail = `Today's targets: ${rows.map((r) => `${GROUP_LABEL[r.group]} ${fmtRow(r, r.target)}`).join(', ')}.`;
   else detail = `Still short: ${short.slice(0, 3).map((r) => `${GROUP_LABEL[r.group]} ${fmtRow(r, r.target - r.done)}`).join(', ')}.`;
   return { type: targets.type, rows, coverage, total, level, label: METER_LABELS[level], detail };
+}
+
+/** The meter level a finished or imported workout reached, from its logged sets. */
+export function meterLevelForSets(sets: StrengthSet[], plan: TrainingPlan, tactics: Tactics, unit: WeightUnit): Meter['level'] {
+  const exercises: LogExercise[] = [];
+  for (const x of sets) {
+    let e = exercises.at(-1);
+    if (!e || e.name !== x.exercise) {
+      e = { key: String(exercises.length), name: x.exercise, kind: guessKind(x.exercise), restSec: 0, sets: [] };
+      exercises.push(e);
+    }
+    e.sets.push({
+      weight: '',
+      reps: x.reps > 0 ? String(x.reps) : '',
+      time: x.seconds ? formatTime(x.seconds) : '',
+      distance: '',
+      done: true,
+      ...(x.warmup ? { tag: 'warmup' as const } : {}),
+    });
+  }
+  const w: ActiveWorkout = { id: 'meter', name: '', startedMs: 0, unit, exercises };
+  return workoutMeter(w, sessionTargets(plan, inferType(w, plan), tactics)).level;
 }
 
 // ---------- fill the rest ----------

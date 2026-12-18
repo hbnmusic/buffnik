@@ -5,12 +5,14 @@ import { fillRest, GROUP_LABEL, inferType, sessionTargets, workoutMeter, type Fi
 import { currentGym, defaultPlan, SESSION_LABEL, SESSION_TYPES, type SessionType } from '@/data/training';
 import { addPlannedExercise, addPlannedSets, formatTime, type ActiveWorkout } from '@/data/workoutLog';
 import type { ExerciseDef } from '@/data/exercises';
+import { CONFIG } from '@/engine/config';
 import { useGame } from '@/state/GameProvider';
 import { useWorkout } from '@/state/WorkoutProvider';
 import { useExercises } from './useExercises';
 import { useTactics } from './useTactics';
 
 const S = { bg: '#2A3036', card: '#262C32', text: '#FFFFFF', muted: '#9AA3AB', blue: '#3FA2F7', blueDark: '#2E4A63', green: '#2FD06F', gold: '#FFD166', orange: '#F5A623', input: '#3B4248' };
+const bonusCoins = (points: number) => Math.round(points * CONFIG.weights.volume * CONFIG.coinsPerXp);
 const LEVEL_COLOR = [S.muted, S.muted, S.blue, S.orange, S.green, S.gold];
 /** The bar runs to 130% of the targets, the "blown out of the water" mark. */
 const BAR_MAX = 1.3;
@@ -85,6 +87,9 @@ export function WorkoutMeter({ w }: { w: ActiveWorkout }) {
           ))}
           <Text style={{ color: S.muted, fontSize: 13 }}>
             Sets ticked / today&apos;s target (+ still planned). {targets.basis}.{tactics.notes.length ? ' Adjusted for your goals with a date.' : ''}
+          </Text>
+          <Text style={{ color: S.gold, fontSize: 13 }}>
+            Bonus when you finish: Target hit +{bonusCoins(CONFIG.points.meterBonus.targetHit)} coins · Blown out of the water +{bonusCoins(CONFIG.points.meterBonus.blownOut)} coins. Every working set earns coins too.
           </Text>
           <Text style={{ color: S.muted, fontSize: 13 }}>Measuring against:</Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>

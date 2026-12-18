@@ -24,6 +24,8 @@ export interface RawSession {
   estimated?: boolean;
   /** Minutes spent in each heart-rate bucket (key = bucket lower bound in bpm). Kept raw so max HR can change later. */
   hrHist?: Record<string, number>;
+  /** Workout meter level reached (0–5), worked out when the workout was finished or imported. */
+  meterLevel?: number;
 }
 
 export interface HrSample {
@@ -94,6 +96,7 @@ interface Working {
   manual?: boolean;
   estimated?: boolean;
   hrHist?: Record<string, number>;
+  meterLevel?: number;
   origins: string[];
   primaryOrigin: string;
 }
@@ -199,6 +202,7 @@ export function buildActivityEvents(raw: RawSession[], localDate: LocalDate = de
       manual: r.manual,
       estimated: r.estimated,
       hrHist: r.hrHist,
+      meterLevel: r.meterLevel,
       origins: [r.origin],
       primaryOrigin: r.origin,
     }));
@@ -222,6 +226,7 @@ export function buildActivityEvents(raw: RawSession[], localDate: LocalDate = de
       ...(w.sets ? { sets: w.sets } : {}),
       ...(w.manual ? { manual: true } : {}),
       ...(w.estimated ? { estimated: true } : {}),
+      ...(w.meterLevel !== undefined ? { meterLevel: w.meterLevel } : {}),
       ...(zone !== undefined ? { zone3PlusMin: Math.min(zone, durationMin) } : {}),
       origins: w.origins,
       };

@@ -23,7 +23,13 @@ export const CONFIG = {
   points: {
     volumePerMinute: 1,
     volumeMinuteCap: 120,
-    volumePerTonneLifted: 2, // per 1,000 kg of working-set tonnage
+    volumePerTonneLifted: 5, // per 1,000 kg of working-set tonnage
+    /** Every working set (not warm-ups) pays the same, assisted and bodyweight too. [proposal] */
+    volumePerHardSet: 3.5,
+    /** Sets past this in one workout earn nothing more. */
+    hardSetCap: 40,
+    /** Workout meter bonus (volume points): reaching Target hit, and Blown out of the water. [proposal] */
+    meterBonus: { targetHit: 20, blownOut: 40 },
     volumePerKm: { swim: 10, ride: 1, run: 4, walk: 1, lift: 0, class: 0, other: 0 } as Record<string, number>,
     intensityPerZone3Minute: 1.5,
     intensityPerRpeAbove5: 3,
@@ -80,7 +86,7 @@ export const CONFIG = {
   /** XP needed to go from level n to n+1 = base + step * (n - 1). */
   levelCurve: { base: 600, step: 75 },
 
-  /** Coins earned per XP earned. Tuned so a good week ≈ 800–1,000 coins. */
+  /** Coins earned per XP earned. With build 22's set rewards, a 50-minute, 15-set session that hits its target ≈ 350 coins. */
   coinsPerXp: 1.2,
 
   /** Weekly target and penalties. */

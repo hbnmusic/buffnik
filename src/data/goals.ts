@@ -308,6 +308,19 @@ export function tacticsFor(statuses: TargetStatus[]): Tactics {
   return t;
 }
 
+/** Status of a plan's dated targets and the tactics they call for. */
+export function planTactics(
+  targets: DatedTarget[] | undefined,
+  body: BodyCompReading[],
+  workouts: ActivityEvent[],
+  today: string,
+  unit: WeightUnit,
+): { statuses: TargetStatus[]; tactics: Tactics } {
+  if (!targets?.length) return { statuses: [], tactics: NO_TACTICS };
+  const statuses = targets.map((t) => targetStatus(t, body, workouts, today, unit));
+  return { statuses, tactics: tacticsFor(statuses) };
+}
+
 export function parseTargets(raw: unknown): DatedTarget[] {
   if (!Array.isArray(raw)) return [];
   const date = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);

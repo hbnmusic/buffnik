@@ -23,6 +23,9 @@ import {
   type Purchase,
   type ShopItem,
 } from '../engine';
+import { planTactics } from '../data/goals';
+import { inferType, meterLevelForSets, sessionTargets, workoutMeter } from '../data/sessionMeter';
+import { defaultPlan } from '../data/training';
 import { applyDurationOverrides, buildActivityEvents, deviceLocalDate, strongToRaw, type DurationOverrides, type RawSession } from '../data/ingest';
 import { looksLikeStrongCsv, parseStrongCsv, type WeightUnit } from '../data/strongCsv';
 import { looksLikeStrongShare, parseStrongShare } from '../data/strongShare';
@@ -232,7 +235,11 @@ export async function finishLoggedWorkout(store: Store, w: ActiveWorkout, endMs 
   for (const past of [...before.workouts].reverse()) if (past.sets?.length) book = applySets(book, past.sets, true).book;
   const prs = applySets(book, done.result.sets).prs.map((p) => ({ exercise: done.result.sets.find((x) => normalizeExercise(x.exercise) === p.exercise)?.exercise ?? p.exercise, previousKg: p.previous ?? 0, nextKg: p.next }));
 
-  await store.upsertSessions('manual', [done.result.session]);
+  // The meter level is saved with the workout: changing the plan later does not change past rewards.
+  const plan = before.plan ?? defaultPlan();
+  const { tactics } = planTactics(plan.targets, before.body, before.workouts, today, before.strongUnit);
+  const meterLevel = workoutMeter(w, sessionTargets(plan, inferType(w, plan), tactics)).level;
+  await store.upsertSessions('manual', [{ ...done.result.session, meterLevel }]);
   await saveActiveWorkout(store, null);
   // A workout started from the plan's "next up" moves the plan on to the following session.
   if (w.planSlot !== undefined && before.plan) await savePlan(store, { ...before.plan, next: w.planSlot + 1 });
@@ -327,9 +334,12 @@ export async function importStrong(store: Store, text: string, unit: WeightUnit,
   else if (looksLikeStrongShare(text)) parsed = parseStrongShare(text, unit);
   else throw new Error('This is not a Strong export or a shared Strong workout.');
   if (parsed.unitFromFile || looksLikeStrongCsv(text)) await store.setMeta('strongUnit', parsed.unit);
+  const before = await loadGame(store, today);
+  const plan = before.plan ?? defaultPlan();
+  const { tactics } = planTactics(plan.targets, before.body, before.workouts, today, parsed.unit);
   const raws = parsed.sessions.flatMap((s) => {
     const r = strongToRaw(s);
-    return r ? [r] : [];
+    return r ? [{ ...r, meterLevel: meterLevelForSets(s.sets, plan, tactics, parsed.unit) }] : [];
   });
   const existing = await store.existingSessionIds(raws.map((r) => r.id));
   await store.upsertSessions('strong', raws);

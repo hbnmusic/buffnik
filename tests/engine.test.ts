@@ -87,7 +87,7 @@ test('xp: progression is the heaviest-weighted category', () => {
   assert.ok(xp.progression > xp.volume);
 });
 
-test('calibration: a good 3-workout week with one PR earns about a level and 800–1,000 coins', () => {
+test('calibration: a good 3-workout week with one PR earns about a level and 1,000–1,250 coins', () => {
   const kinds = new Set<ActivityKind>();
   let total = EMPTY_XP;
   const workouts: [ActivityEvent, number][] = [
@@ -102,10 +102,24 @@ test('calibration: a good 3-workout week with one PR earns about a level and 800
   for (let d = 0; d < 7; d++) {
     total = addXp(total, scoreRecoveryDay({ date: '2026-11-02', sleepMin: 450, hrvMs: d < 4 ? 60 : 40 }, { sleepMin: 450, hrvMs: 50 }, d < 3));
   }
-  assert.ok(total.total >= 600 && total.total <= 900, `week XP ${total.total}`);
+  assert.ok(total.total >= 800 && total.total <= 1050, `week XP ${total.total}`);
   const coins = coinsForXp(total.total);
-  assert.ok(coins >= 800 && coins <= 1000, `week coins ${coins}`);
+  assert.ok(coins >= 1000 && coins <= 1250, `week coins ${coins}`);
   assert.equal(levelFromXp(total.total).level, 2);
+});
+
+test('calibration: a 52-minute, 15-set session earns ~310 coins, ~360 when the meter hits its target', () => {
+  const sets = Array.from({ length: 15 }, (_, k) => ({ exercise: k < 5 ? 'Pull Up (Assisted)' : 'Shoulder Press (Machine)', weightKg: k < 5 ? 0 : 48.6, reps: 8, assistKg: k < 5 ? 31.8 : undefined }));
+  const base = ev({ kind: 'lift', durationMin: 52, sets });
+  const plain = coinsForXp(scoreWorkout(base, { kindsEarlierThisWeek: new Set(), prCount: 0 }).total);
+  const hit = coinsForXp(scoreWorkout({ ...base, meterLevel: 4 }, { kindsEarlierThisWeek: new Set(), prCount: 0 }).total);
+  const blown = coinsForXp(scoreWorkout({ ...base, meterLevel: 5 }, { kindsEarlierThisWeek: new Set(), prCount: 0 }).total);
+  assert.ok(plain >= 280 && plain <= 340, `plain ${plain}`);
+  assert.ok(hit >= 330 && hit <= 390, `target hit ${hit}`);
+  assert.equal(blown - plain, 2 * (hit - plain));
+  // Warm-ups do not pay; assisted sets pay like any other set.
+  const warm = coinsForXp(scoreWorkout(ev({ kind: 'lift', durationMin: 52, sets: sets.map((x) => ({ ...x, warmup: true })) }), { kindsEarlierThisWeek: new Set(), prCount: 0 }).total);
+  assert.ok(warm < plain - 100);
 });
 
 test('levels: curve thresholds', () => {

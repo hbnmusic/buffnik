@@ -27,6 +27,8 @@ export interface ActivityEvent {
   zone3PlusMin?: number;
   rpe?: number;
   sets?: StrengthSet[];
+  /** Workout meter level reached (0–5), saved when the workout was finished or imported. */
+  meterLevel?: number;
   manual?: boolean;
   /** The length was estimated from the logged sets because the app's own timer ran short. */
   estimated?: boolean;

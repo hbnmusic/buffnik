@@ -28,12 +28,19 @@ export interface WorkoutContext {
   prCount: number;
 }
 
+/** Working sets: not warm-ups; reps, or a timed hold (plank). Cardio rows (distance or long timed) count as minutes instead. */
+export function hardSetCount(sets: { warmup?: boolean; reps: number; seconds?: number; distanceKm?: number }[]): number {
+  return sets.filter((x) => !x.warmup && (x.reps > 0 || ((x.seconds ?? 0) > 0 && !x.distanceKm && (x.seconds ?? 0) <= 600))).length;
+}
+
 export function scoreWorkout(event: ActivityEvent, ctx: WorkoutContext): XpBreakdown {
   if (!isCredited(event)) return EMPTY;
   const p = CONFIG.points;
 
   const minutes = Math.min(event.durationMin, p.volumeMinuteCap) * p.volumePerMinute;
   const tonnage = event.sets ? (workingTonnageKg(event.sets) / 1000) * p.volumePerTonneLifted : 0;
+  const sets = Math.min(hardSetCount(event.sets ?? []), p.hardSetCap) * p.volumePerHardSet;
+  const meter = (event.meterLevel ?? 0) >= 5 ? p.meterBonus.blownOut : (event.meterLevel ?? 0) >= 4 ? p.meterBonus.targetHit : 0;
   const distance = (event.distanceKm ?? 0) * (p.volumePerKm[event.kind] ?? 0);
 
   const zone = (event.zone3PlusMin ?? 0) * p.intensityPerZone3Minute;
@@ -41,7 +48,7 @@ export function scoreWorkout(event: ActivityEvent, ctx: WorkoutContext): XpBreak
 
   return weighted({
     progression: ctx.prCount * p.progressionPerPr,
-    volume: minutes + tonnage + distance,
+    volume: minutes + tonnage + sets + meter + distance,
     intensity: zone + rpe,
     variety: ctx.kindsEarlierThisWeek.has(event.kind) ? 0 : p.varietyNewKindInWeek,
     recovery: 0,

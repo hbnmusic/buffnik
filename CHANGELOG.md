@@ -1,5 +1,10 @@
 # Changelog
 
+## Build 22
+- **Volume earns coins.** Every working set now pays (about 8 coins a set, warm-ups excluded, up to 40 sets a workout), assisted and bodyweight sets included; weight moved pays 2.5× more than before. Your 52-minute, 15-set Nov 13 session goes from 155 to about 310 coins.
+- **Workout meter bonus:** finishing at Target hit adds 48 coins; Blown out of the water adds 96. The meter level is saved with the workout when you finish it (or import it from Strong), so later plan changes do not change past rewards.
+- Past workouts since the game started are rescored with the new rules, so your coin balance goes up.
+
 ## Build 21
 - **Goals with a date** (Train → Plan): body weight, body fat, muscle mass, a lift (its estimated 1-rep max) or an event (e.g. Five Boro Bike Tour on May 2). Each shows where you are, the pace still needed and whether you are on track. A pace faster than usually advised (e.g. more than 1% of body weight a week) gets a warning with the date a safer pace would reach.
 - **The date sets the tactics:** a faster weight-loss pace means a longer cardio finisher (10 / 15 / 20 min), shorter rests and one more session a week; a muscle or weight-gain target adds weekly sets; a lift target puts that lift first with extra sets; an event moves through base, build, peak and taper, with longer cardio sessions of its sport. The session builder follows these.
