@@ -104,6 +104,7 @@ texts plan
 tap_text "+ Add a goal with a date"; sleep 2
 tap_edit 0 && adb shell input text 175 && sleep 1
 adb shell input keyevent 4; sleep 1
+adb shell input swipe 160 520 160 300 300; sleep 2
 tap_text "1 month"; sleep 1
 texts plan-target-form
 tap_text "Add"; sleep 2

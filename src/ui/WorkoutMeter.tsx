@@ -127,7 +127,7 @@ export function WorkoutMeter({ w }: { w: ActiveWorkout }) {
                 ))}
               </ScrollView>
               <Text style={{ color: preview.plan.enough ? S.green : S.text, fontSize: 15 }}>{preview.plan.message}</Text>
-              <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 22, marginTop: 4 }}>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', columnGap: 20, rowGap: 12, marginTop: 4 }}>
                 <Pressable onPress={() => setPreview(null)} hitSlop={8}>
                   <Text style={{ color: S.muted, fontSize: 15, fontWeight: '700', letterSpacing: 1.2 }}>{preview.plan.actions.length ? 'CANCEL' : 'CLOSE'}</Text>
                 </Pressable>

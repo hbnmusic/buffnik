@@ -1,5 +1,12 @@
 # Changelog
 
+## Build 21
+- **Goals with a date** (Train → Plan): body weight, body fat, muscle mass, a lift (its estimated 1-rep max) or an event (e.g. Five Boro Bike Tour on May 2). Each shows where you are, the pace still needed and whether you are on track. A pace faster than usually advised (e.g. more than 1% of body weight a week) gets a warning with the date a safer pace would reach.
+- **The date sets the tactics:** a faster weight-loss pace means a longer cardio finisher (10 / 15 / 20 min), shorter rests and one more session a week; a muscle or weight-gain target adds weekly sets; a lift target puts that lift first with extra sets; an event moves through base, build, peak and taper, with longer cardio sessions of its sport. The session builder follows these.
+- **Workout meter** under the top bar: today's targets (hard sets per muscle group, plus cardio minutes) from your goals, rotation and dated goals; it fills as you tick sets: Not started → Warming up → Building → Almost there → Target hit → Blown out of the water. Tap it for each muscle group, and to change which session type it measures against.
+- **Fill the rest of my workout** (in the meter): counts what you have ticked and what is still planned, then previews what to add for the groups that are short, within the time you have left, with the reason for each. Shuffle for other picks; Add to workout to accept. If you have done enough, it says so.
+- The finish summary shows the workout's rating.
+
 ## Build 20
 - **The workout screen looks and works like Strong's.** Top bar: collapse, rest-timer button (shows the time left; tap to add or take off 15 s or skip, or to start a rest by hand), the workout clock, FINISH. Sets show SET · PREVIOUS · LB · REPS · ✓; ticked sets turn green.
 - **Rest timer in the set list:** each set has its rest time on a line under it (tap to change). The rest you are in counts down as a blue bar under the set you just ticked.

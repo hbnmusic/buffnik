@@ -545,10 +545,10 @@ function Summary({ s, finished, onDone }: { s: FinishSummary; finished: ActiveWo
   const fmt = (kg: number) => `${formatWeight(kg, unit)} ${unit}`;
   const { tactics } = useTactics(loaded?.plan, loaded);
   const rating = useMemo(() => {
-    const plan = loaded?.plan;
-    if (!plan) return null;
+    if (!loaded) return null;
+    const plan = loaded.plan ?? defaultPlan();
     return workoutMeter(finished, sessionTargets(plan, inferType(finished, plan), tactics));
-  }, [loaded?.plan, finished, tactics]);
+  }, [loaded, finished, tactics]);
   return (
     <ScrollView style={{ flex: 1, backgroundColor: C.bg }} contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 48 }}>
       <Card title="Workout saved">
