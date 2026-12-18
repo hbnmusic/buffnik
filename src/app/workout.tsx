@@ -47,6 +47,9 @@ import { CLOCK_TICK_MS, useNow, useWorkout } from '@/state/WorkoutProvider';
 import { ExercisePicker } from '@/ui/ExercisePicker';
 import { Btn, C, Card, Chip, Row, t } from '@/ui/theme';
 import { Icon } from '@/ui/icons';
+import { WorkoutMeter } from '@/ui/WorkoutMeter';
+import { useTactics } from '@/ui/useTactics';
+import { inferType, sessionTargets, workoutMeter } from '@/data/sessionMeter';
 import { measure, MENU_BG, PopMenu, type Anchor, type MenuItem } from '@/ui/PopMenu';
 import { weightStep } from '@/data/coaching';
 import { applyTargets, FEELING_LABEL, type Feeling } from '@/data/coaching';
@@ -540,11 +543,18 @@ function Summary({ s, finished, onDone }: { s: FinishSummary; finished: ActiveWo
   const routine = loaded?.routines.find((r) => r.id === finished.routineId);
   const unit = finished.unit;
   const fmt = (kg: number) => `${formatWeight(kg, unit)} ${unit}`;
+  const { tactics } = useTactics(loaded?.plan, loaded);
+  const rating = useMemo(() => {
+    const plan = loaded?.plan;
+    if (!plan) return null;
+    return workoutMeter(finished, sessionTargets(plan, inferType(finished, plan), tactics));
+  }, [loaded?.plan, finished, tactics]);
   return (
     <ScrollView style={{ flex: 1, backgroundColor: C.bg }} contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 48 }}>
       <Card title="Workout saved">
         <Row left="Length" right={`${s.minutes} min`} />
         <Row left="Sets" right={String(s.sets)} />
+        {rating && <Row left="Rating" right={`${rating.label} (${Math.round(rating.total * 100)}%)`} rightColor={rating.level >= 4 ? C.good : C.body} />}
         {s.counted ? (
           <>
             <Row left="XP" right={`+${s.xp}`} rightColor={C.good} />
@@ -724,6 +734,7 @@ export default function WorkoutScreen() {
           </Pressable>
         </View>
       </View>
+      <WorkoutMeter w={active} />
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: 16, paddingBottom: 200 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, gap: 8 }}>
           <TextInput

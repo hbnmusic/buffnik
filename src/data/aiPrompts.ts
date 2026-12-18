@@ -5,6 +5,7 @@
 import { normalizeExercise } from '../engine/prs';
 import type { ActivityEvent, BodyCompReading } from '../engine/types';
 import { findExercise, guessKind, type ExerciseDef, type ExerciseKind } from './exercises';
+import { targetTitle } from './goals';
 import type { WeightUnit } from './strongCsv';
 import { FEELING_LABEL, repRange, type Feeling } from './coaching';
 import {
@@ -155,6 +156,7 @@ export function planPrompt(plan: TrainingPlan, workouts: ActivityEvent[], librar
     'About me:',
     `- Goals: ${goalsLine(plan.goals)}`,
     `- Focus areas: ${plan.focus.length ? plan.focus.map((f) => FOCUS_LABEL[f]).join(', ') : 'none in particular'}`,
+    ...(plan.targets ?? []).map((t) => `- Dated goal: ${targetTitle(t, unit)} (set on ${t.setOn})`),
     `- I can train about ${plan.perWeek} times a week, about ${plan.minutes} minutes each, on any days (I travel a lot).`,
     `- Gyms: ${plan.gyms.map((g) => `${g.name} (${g.equipment.map((e) => EQUIPMENT_LABEL[e]).join(', ')})`).join('; ')}`,
     '- I also swim and do cycling classes; those count as cardio.',

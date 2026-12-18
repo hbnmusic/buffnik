@@ -25,6 +25,8 @@ import { useGame } from '@/state/GameProvider';
 import { sharePrompt } from '@/ui/sharePrompt';
 import { Btn, C, Card, Chip, inputStyle, Row, Screen, t } from '@/ui/theme';
 import { useExercises } from '@/ui/useExercises';
+import { DatedTargets } from '@/ui/DatedTargets';
+import { useTactics } from '@/ui/useTactics';
 
 function Stepper({ value, onChange, min, max, step = 1, suffix = '' }: { value: number; onChange: (v: number) => void; min: number; max: number; step?: number; suffix?: string }) {
   const b = (label: string, v: number) => (
@@ -61,6 +63,7 @@ export default function PlanScreen() {
     if (savedPlan) setPlan(savedPlan);
   }, [savedPlan]);
 
+  const { statuses, tactics } = useTactics(plan, loaded);
   if (!loaded || !plan) return <Screen><Text style={t.muted}>Loading…</Text></Screen>;
 
   const change = (p: Partial<TrainingPlan>) => {
@@ -103,6 +106,8 @@ export default function PlanScreen() {
           ))}
       </Card>
 
+      <DatedTargets targets={plan.targets ?? []} statuses={statuses} loaded={loaded} onChange={(targets) => change({ targets })} />
+
       <Card title="Focus areas">
         <Text style={t.small}>Generated sessions add extra work for these on the days that train them.</Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
@@ -118,7 +123,7 @@ export default function PlanScreen() {
           <Stepper value={plan.perWeek} min={1} max={7} onChange={(v) => change({ perWeek: v })} />
         </View>
         <Text style={t.small}>
-          {rec} a week suits these goals. Any days: Buffnik reminds you when you are falling behind.
+          {rec + tactics.extraPerWeek} a week suits these goals{tactics.extraPerWeek ? ' and dates' : ''}. Any days: Buffnik reminds you when you are falling behind.
         </Text>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
           <Text style={t.body}>Minutes a session</Text>
@@ -208,6 +213,16 @@ export default function PlanScreen() {
             • {line}
           </Text>
         ))}
+        {tactics.notes.length > 0 && (
+          <>
+            <Text style={[t.h2, { marginTop: 6 }]}>From your goals with a date</Text>
+            {tactics.notes.map((line, i) => (
+              <Text key={`g${i}`} style={[t.body, line.startsWith('⚠') ? { color: C.gold } : null]}>
+                • {line}
+              </Text>
+            ))}
+          </>
+        )}
         {plan.tips && plan.tips.length > 0 && (
           <>
             <Text style={[t.h2, { marginTop: 6 }]}>From your AI</Text>

@@ -11,6 +11,7 @@ import type { ActivityEvent, StrengthSet } from '../engine/types';
 import type { ExerciseDef, ExerciseKind } from './exercises';
 import type { RawSession } from './ingest';
 import type { WeightUnit } from './strongCsv';
+import type { SessionType } from './training';
 
 export const BUFFNIK_ORIGIN = 'com.buffnik.app';
 
@@ -66,6 +67,8 @@ export interface ActiveWorkout {
   note?: string;
   /** The place in the training plan's rotation this workout fills; finishing it moves the plan on. */
   planSlot?: number;
+  /** The session type the meter measures against, when you picked one. */
+  sessionType?: SessionType;
 }
 
 /** Routine targets are stored in kg and km so they survive a change of unit. */
@@ -298,6 +301,18 @@ export function warmupSets(workingWeight: number, exerciseName: string, unit: We
 
 export const addWarmups = (w: ActiveWorkout, i: number, sets: SetValues[]) =>
   mapExercise(w, i, (e) => ({ ...e, sets: [...sets.map((v) => emptySet(v, 'warmup')), ...e.sets.filter((x) => !(x.tag === 'warmup' && !x.done))] }));
+
+/** Add more sets to exercise i (copies the last working set's target) or a new exercise with set targets. */
+export function addPlannedSets(w: ActiveWorkout, i: number, count: number): ActiveWorkout {
+  let out = w;
+  for (let k = 0; k < count; k++) out = addSet(out, i);
+  return out;
+}
+
+export function addPlannedExercise(w: ActiveWorkout, def: ExerciseDef, sets: number, target: SetValues, restSec: number): ActiveWorkout {
+  const e: LogExercise = { key: newKey(), name: def.name, kind: def.kind, restSec, sets: Array.from({ length: Math.max(1, sets) }, () => emptySet(target)) };
+  return { ...w, exercises: [...w.exercises, e] };
+}
 
 /** Put exercise j into a superset with exercise i, right after i's group. */
 export function makeSuperset(w: ActiveWorkout, i: number, j: number): ActiveWorkout {

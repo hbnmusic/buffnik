@@ -11,6 +11,7 @@ import { useWorkout } from '@/state/WorkoutProvider';
 import { sharePrompt } from '@/ui/sharePrompt';
 import { Btn, C, Card, Chip, Row, Screen, t } from '@/ui/theme';
 import { useExercises } from '@/ui/useExercises';
+import { useTactics } from '@/ui/useTactics';
 
 const MINUTES = [20, 30, 45, 60, 75, 90];
 
@@ -29,10 +30,11 @@ export default function Generate() {
   const [seed, setSeed] = useState(() => Math.floor(Date.now() / 86_400_000));
   const [message, setMessage] = useState<string | null>(null);
   const gym = plan.gyms.find((g) => g.id === gymId) ?? plan.gyms[0];
+  const { tactics } = useTactics(loaded?.plan, loaded);
 
   const session = useMemo(
-    () => (loaded ? generateSession({ type, gym, minutes, goals: plan.goals, focus, library, history: loaded.workouts, seed }) : null),
-    [loaded, type, gym, minutes, plan.goals, focus, library, seed],
+    () => (loaded ? generateSession({ type, gym, minutes, goals: plan.goals, focus, library, history: loaded.workouts, seed, tactics }) : null),
+    [loaded, type, gym, minutes, plan.goals, focus, library, seed, tactics],
   );
 
   if (!loaded || !session) return <Screen><Text style={t.muted}>Loading…</Text></Screen>;
@@ -73,7 +75,12 @@ export default function Generate() {
           {MINUTES.map((m) => (
             <Chip key={m} label={`${m} min`} selected={minutes === m} onPress={() => setMinutes(m)} />
           ))}
+          {type === 'cardio' && tactics.cardioSessionMin && !MINUTES.includes(tactics.cardioSessionMin) && (
+            <Chip label={`${tactics.cardioSessionMin} min (event plan)`} selected={minutes === tactics.cardioSessionMin} onPress={() => setMinutes(tactics.cardioSessionMin!)} />
+          )}
         </View>
+        {type === 'cardio' && tactics.cardioSessionMin ? <Text style={t.small}>Your event plan suggests about {tactics.cardioSessionMin} minutes for this week&apos;s long session.</Text> : null}
+        {tactics.notes.length > 0 && <Text style={t.small}>Adjusted for your goals with a date: {tactics.notes.filter((n) => !n.startsWith('⚠')).map((n) => n.split(':')[0]).join('; ')}.</Text>}
         <Text style={[t.small, { marginTop: 4 }]}>Extra focus</Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           {FOCUS_AREAS.map((f) => (

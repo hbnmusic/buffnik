@@ -8,6 +8,7 @@
 import { normalizeExercise } from '../engine/prs';
 import type { ActivityEvent } from '../engine/types';
 import type { ExerciseDef } from './exercises';
+import { NO_TACTICS, parseTargets, type DatedTarget, type Sport, type Tactics } from './goals';
 import type { Routine, RoutineExercise } from './workoutLog';
 
 // ---------- goals ----------
@@ -117,6 +118,8 @@ export interface TrainingPlan {
   remind: boolean;
   /** Advice pasted back from an AI, shown on the plan screen. */
   tips?: string[];
+  /** Goals with a date; their pace sets the tactics (see goals.ts). */
+  targets?: DatedTarget[];
 }
 
 export function defaultPlan(): TrainingPlan {
@@ -225,6 +228,19 @@ export function schemeFor(goals: GoalWeight[]): GoalScheme {
   return { compound: trim(base.compound), accessory: trim(base.accessory), finisherMin };
 }
 
+/** The goals' scheme adjusted for dated targets: finisher, rest, and sets. */
+export function schemeWithTactics(goals: GoalWeight[], tactics: Tactics = NO_TACTICS): GoalScheme {
+  const base = schemeFor(goals);
+  const rest = (sec: number) => Math.max(30, Math.round((sec * tactics.restFactor) / 15) * 15);
+  const sets = (n: number, bump: number) => Math.max(2, n + bump);
+  const v = tactics.volumeFactor;
+  return {
+    compound: { ...base.compound, restSec: rest(base.compound.restSec), sets: sets(base.compound.sets, v >= 1.15 ? 1 : v < 0.9 ? -1 : 0) },
+    accessory: { ...base.accessory, restSec: rest(base.accessory.restSec), sets: sets(base.accessory.sets, v >= 1.3 ? 1 : v < 0.9 ? -1 : 0) },
+    finisherMin: Math.max(base.finisherMin, tactics.finisherMin),
+  };
+}
+
 // ---------- exercise metadata ----------
 
 export type Muscle = 'chest' | 'lats' | 'row' | 'shoulders' | 'rear_delts' | 'biceps' | 'triceps' | 'quads' | 'hinge' | 'hamstrings' | 'glutes' | 'calves' | 'core' | 'full' | 'cardio' | 'other';
@@ -325,6 +341,8 @@ export interface GenerateInput {
   history: ActivityEvent[];
   /** Changes the picks; the same seed gives the same session. */
   seed: number;
+  /** From dated targets: denser sessions, more sets, lifts to put first, cardio to prefer. */
+  tactics?: Tactics;
 }
 
 /** Minutes a block of sets takes: about 45 seconds a set plus the rest, plus a minute to set up. */
@@ -357,6 +375,12 @@ function familiarity(history: ActivityEvent[]): Map<string, number> {
   return m;
 }
 
+export function pickExercise(candidates: ExerciseDef[], used: Set<string>, familiar: Map<string, number>, wantCompound: boolean | undefined, r: () => number): ExerciseDef | undefined {
+  return pick(candidates, used, familiar, wantCompound, r);
+}
+
+export { familiarity, rand };
+
 function pick(candidates: ExerciseDef[], used: Set<string>, familiar: Map<string, number>, wantCompound: boolean | undefined, r: () => number): ExerciseDef | undefined {
   let best: ExerciseDef | undefined;
   let bestScore = -Infinity;
@@ -376,9 +400,13 @@ function pick(candidates: ExerciseDef[], used: Set<string>, familiar: Map<string
   return best;
 }
 
-function cardioPick(input: GenerateInput, used: Set<string>, familiar: Map<string, number>, r: () => number): ExerciseDef | undefined {
+const SPORT_RE: Record<Sport, RegExp> = { ride: /cycl|bike|spin/i, run: /run|treadmill|jog/i, swim: /swim/i, other: /./ };
+
+export function cardioPick(input: Pick<GenerateInput, 'library' | 'gym' | 'tactics'>, used: Set<string>, familiar: Map<string, number>, r: () => number): ExerciseDef | undefined {
   const options = input.library.filter((d) => d.kind === 'cardio' && availableAt(exerciseMeta(d), input.gym));
-  return pick(options, used, familiar, undefined, r);
+  const prefer = input.tactics?.cardioPrefer;
+  const preferred = prefer ? options.filter((d) => SPORT_RE[prefer].test(d.name)) : [];
+  return pick(preferred.length ? preferred : options, used, familiar, undefined, r);
 }
 
 export interface GeneratedSession {
@@ -394,7 +422,7 @@ export function generateSession(input: GenerateInput): GeneratedSession {
   const r = rand(input.seed);
   const familiar = familiarity(input.history);
   const used = new Set<string>();
-  const scheme = schemeFor(input.goals);
+  const scheme = schemeWithTactics(input.goals, input.tactics);
   const exercises: RoutineExercise[] = [];
   const missing: Muscle[] = [];
   let minutes = 0;
@@ -424,22 +452,33 @@ export function generateSession(input: GenerateInput): GeneratedSession {
     const compounds = base.filter((s) => s.compound);
     const extras = input.focus.flatMap((f) => (FOCUS_SLOTS[f].on.includes(input.type) ? FOCUS_SLOTS[f].slots : []));
     const accessories = base.filter((s) => !s.compound);
-    const slots = [...compounds, ...extras, ...accessories];
+    // Lifts with a dated target go first, in the slot for their muscle, with extra sets.
+    const priority = (input.tactics?.priority ?? [])
+      .map((p) => ({ ...p, def: input.library.find((d) => normalizeExercise(d.name) === normalizeExercise(p.exercise)) }))
+      .filter((p): p is typeof p & { def: ExerciseDef } => !!p.def && availableAt(exerciseMeta(p.def), input.gym));
+    const ordered = [...compounds, ...extras, ...accessories];
+    const first = new Set<number>();
+    for (const p of priority) {
+      const k = ordered.findIndex((sl, j) => !first.has(j) && sl.muscle === exerciseMeta(p.def).muscle);
+      if (k !== -1) first.add(k);
+    }
+    const slots = [...[...first].map((k) => ordered[k]), ...ordered.filter((_, k) => !first.has(k))];
     // Time for the session minus the cardio finisher and a few minutes of warm-up sets on the first lift.
     const budget = Math.max(15, input.minutes - scheme.finisherMin - 3);
     for (const slot of slots) {
       const s = slot.compound ? scheme.compound : scheme.accessory;
       const cost = blockMinutes(s.sets, s.restSec);
       if (exercises.length >= 3 && minutes + cost > budget) continue;
-      let candidates = lifting.filter((d) => exerciseMeta(d).muscle === slot.muscle);
-      if (slot.compound && !candidates.some((d) => exerciseMeta(d).compound)) candidates = candidates.length ? candidates : [];
-      const d = pick(candidates, used, familiar, slot.compound, r);
+      const pr = priority.find((p) => exerciseMeta(p.def).muscle === slot.muscle && !used.has(normalizeExercise(p.def.name)));
+      const candidates = lifting.filter((d) => exerciseMeta(d).muscle === slot.muscle);
+      const d = pr ? pr.def : pick(candidates, used, familiar, slot.compound, r);
       if (!d) {
         missing.push(slot.muscle);
         continue;
       }
       const meta = exerciseMeta(d);
       let sc = slot.compound && meta.compound ? scheme.compound : scheme.accessory;
+      if (pr) sc = { ...scheme.compound, sets: scheme.compound.sets + pr.extraSets };
       // The first three exercises always go in; if time is short, with fewer sets (at least two).
       while (sc.sets > 2 && minutes + blockMinutes(sc.sets, sc.restSec) > budget) sc = { ...sc, sets: sc.sets - 1 };
       used.add(normalizeExercise(d.name));
@@ -510,6 +549,7 @@ export function parsePlan(raw: string | null): TrainingPlan | null {
       gymId: typeof p.gymId === 'string' ? p.gymId : gyms[0]?.id ?? 'equinox',
       remind: p.remind !== false,
       ...(Array.isArray(p.tips) ? { tips: p.tips.filter((t) => typeof t === 'string').slice(0, 20) } : {}),
+      ...(Array.isArray(p.targets) ? { targets: parseTargets(p.targets) } : {}),
     };
   } catch {
     return null;

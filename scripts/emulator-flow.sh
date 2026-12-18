@@ -101,6 +101,13 @@ texts routine-new
 echo "=== plan, builder, targets ==="
 link "buffnik://plan"
 texts plan
+tap_text "+ Add a goal with a date"; sleep 2
+tap_edit 0 && adb shell input text 175 && sleep 1
+adb shell input keyevent 4; sleep 1
+tap_text "1 month"; sleep 1
+texts plan-target-form
+tap_text "Add"; sleep 2
+texts plan-target
 scroll_down
 texts plan-bottom
 tap_text "Save plan"; sleep 4
@@ -122,6 +129,14 @@ tap_text "Set targets"; sleep 3
 texts workout-targets
 adb shell input swipe 160 520 160 220 300; sleep 2
 texts workout-targets-2
+tap_desc "Workout meter"; sleep 2
+texts meter-open
+tap_text "FILL THE REST OF MY WORKOUT"; sleep 3
+texts fill-preview
+tap_text "ADD TO WORKOUT"; sleep 3
+texts fill-added
+tap_desc "Workout meter"; sleep 2
+texts meter-after-fill
 link "buffnik://ai-import"
 texts ai-import
 echo "=== app still running? ==="
