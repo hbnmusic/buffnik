@@ -159,7 +159,7 @@ function LiveRest({ w }: { w: ActiveWorkout }) {
     <View style={{ paddingHorizontal: 16, paddingVertical: 8 }}>
       <Pressable ref={ref} onPress={() => measure(ref.current, setMenu)} style={{ height: 40, borderRadius: 8, backgroundColor: S.blueDark, overflow: 'hidden', justifyContent: 'center' }}>
         <View style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${share * 100}%`, backgroundColor: S.blue }} />
-        <Text importantForAccessibility="no-hide-descendants" style={{ color: S.blue, fontSize: 24, textAlign: 'center', fontVariant: ['tabular-nums'] }}>
+        <Text importantForAccessibility="no-hide-descendants" style={{ color: S.text, fontSize: 24, fontWeight: '600', textAlign: 'center', fontVariant: ['tabular-nums'], textShadowColor: 'rgba(0,0,0,0.35)', textShadowRadius: 3 }}>
           {formatTime(left)}
         </Text>
       </Pressable>
@@ -404,7 +404,9 @@ function ExerciseBlock({
       {e.note ? <Text style={{ color: S.muted, fontSize: 15, paddingHorizontal: 16, paddingTop: 6 }}>{e.note}</Text> : null}
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, height: 40, marginTop: 6 }}>
         <Text style={[caps, { width: 34, textAlign: 'center' }]}>SET</Text>
-        <Text style={[caps, { flex: 1.25, textAlign: 'center' }]}>PREVIOUS</Text>
+        <Text style={[caps, { flex: 1.25, textAlign: 'center' }]} numberOfLines={1} adjustsFontSizeToFit>
+          PREVIOUS
+        </Text>
         <Text style={[caps, { flex: 1, textAlign: 'center' }]}>{first}</Text>
         {second && <Text style={[caps, { flex: 1, textAlign: 'center' }]}>{second}</Text>}
         <View style={{ width: 40, alignItems: 'center' }}>

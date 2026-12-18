@@ -1,5 +1,12 @@
 # Changelog
 
+## Build 20
+- **The workout screen looks and works like Strong's.** Top bar: collapse, rest-timer button (shows the time left; tap to add or take off 15 s or skip, or to start a rest by hand), the workout clock, FINISH. Sets show SET · PREVIOUS · LB · REPS · ✓; ticked sets turn green.
+- **Rest timer in the set list:** each set has its rest time on a line under it (tap to change). The rest you are in counts down as a blue bar under the set you just ticked.
+- **ADD SET (1:30)** under each exercise, and ADD EXERCISES / CANCEL WORKOUT at the bottom.
+- **Three-dot menu per exercise:** Add note, Add sticky note (shown every time you do that exercise), Add warm-up sets (40/60/80% of your working weight), Update rest timers, Replace exercise, Create superset (rest runs after the last exercise of the superset), Preferences (move up or down, charts), Remove exercise.
+- Tap a set number to make it a warm-up, drop or failure set, or to remove it.
+
 ## Build 19
 - The workout clock counts seconds (12:34, or 1:02:05 past an hour), on the workout screen and on the Train tab's "In progress" card. The rest timer already did.
 

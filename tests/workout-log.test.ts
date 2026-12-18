@@ -242,7 +242,7 @@ test('logger: warm-up ramp, rounded to the step, never below the empty bar', () 
   ]);
   assert.deepEqual(warmupSets(65, 'Bench Press (Barbell)', 'lb', 5), [{ weight: 45, reps: 5 }, { weight: 50, reps: 3 }]);
   assert.deepEqual(warmupSets(10, 'Lateral Raise (Dumbbell)', 'lb', 5), [{ weight: 5, reps: 5 }]);
-  let w = addExercise(newWorkout(0, 'lb'), { name: 'Squat (Barbell)', kind: 'weight' }, 3);
+  let w = addExercise(newWorkout(0, 'lb'), { name: 'Squat (Barbell)', kind: 'weight', group: 'Other' }, 3);
   w = addWarmups(w, 0, warmupSets(225, 'Squat (Barbell)', 'lb', 10));
   assert.equal(w.exercises[0].sets.length, 6);
   assert.deepEqual(w.exercises[0].sets.slice(0, 3).map((x) => x.tag), ['warmup', 'warmup', 'warmup']);
@@ -253,9 +253,9 @@ test('logger: warm-up ramp, rounded to the step, never below the empty bar', () 
 
 test('logger: superset rests only after the last exercise, using the longest rest', () => {
   let w = newWorkout(0, 'lb');
-  w = addExercise(w, { name: 'Bench Press (Barbell)', kind: 'weight' }, 2, 120);
-  w = addExercise(w, { name: 'Lat Pulldown (Cable)', kind: 'weight' }, 2, 60);
-  w = addExercise(w, { name: 'Bicep Curl (Dumbbell)', kind: 'weight' }, 2, 60);
+  w = addExercise(w, { name: 'Bench Press (Barbell)', kind: 'weight', group: 'Other' }, 2, 120);
+  w = addExercise(w, { name: 'Lat Pulldown (Cable)', kind: 'weight', group: 'Other' }, 2, 60);
+  w = addExercise(w, { name: 'Bicep Curl (Dumbbell)', kind: 'weight', group: 'Other' }, 2, 60);
   w = makeSuperset(w, 0, 2);
   assert.deepEqual(w.exercises.map((e) => e.name), ['Bench Press (Barbell)', 'Bicep Curl (Dumbbell)', 'Lat Pulldown (Cable)']);
   assert.ok(w.exercises[0].group && w.exercises[0].group === w.exercises[1].group);
@@ -273,9 +273,9 @@ test('logger: superset rests only after the last exercise, using the longest res
 });
 
 test('logger: replace keeps set count and place; set types by menu; manual rest', () => {
-  let w = addExercise(newWorkout(0, 'lb'), { name: 'Bench Press (Barbell)', kind: 'weight' }, 3);
+  let w = addExercise(newWorkout(0, 'lb'), { name: 'Bench Press (Barbell)', kind: 'weight', group: 'Other' }, 3);
   w = setTag(w, 0, 0, 'warmup');
-  w = replaceExercise(w, 0, { name: 'Pull Up (Assisted)', kind: 'assisted' });
+  w = replaceExercise(w, 0, { name: 'Pull Up (Assisted)', kind: 'assisted', group: 'Other' });
   assert.equal(w.exercises[0].name, 'Pull Up (Assisted)');
   assert.equal(w.exercises[0].kind, 'assisted');
   assert.deepEqual(w.exercises[0].sets.map((x) => x.tag), ['warmup', undefined, undefined]);
