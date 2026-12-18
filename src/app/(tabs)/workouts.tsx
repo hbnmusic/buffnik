@@ -4,12 +4,12 @@ import { Alert, Pressable, Text, TextInput, View } from 'react-native';
 
 import { CONFIG, normalizeExercise, type ActivityEvent } from '@/engine';
 import { originLabel } from '@/data/originSummary';
-import { newWorkout, workoutFromRoutine, workoutNameFor, type Routine } from '@/data/workoutLog';
+import { formatTime, newWorkout, workoutFromRoutine, workoutNameFor, type Routine } from '@/data/workoutLog';
 import { workoutFromHistory } from '@/data/coaching';
 import { currentGym, nextSession, SESSION_LABEL } from '@/data/training';
 import { useExercises } from '@/ui/useExercises';
 import { useGame } from '@/state/GameProvider';
-import { useNow, useWorkout } from '@/state/WorkoutProvider';
+import { CLOCK_TICK_MS, useNow, useWorkout } from '@/state/WorkoutProvider';
 import { shortDate } from '@/ui/format';
 import { Btn, C, Card, inputStyle, Row, Screen, t } from '@/ui/theme';
 
@@ -29,7 +29,7 @@ function exerciseNames(w: ActivityEvent): string[] {
 
 function ActiveCard() {
   const { active } = useWorkout();
-  const now = useNow(15_000);
+  const now = useNow(CLOCK_TICK_MS);
   if (!active) return null;
   const done = active.exercises.reduce((n, e) => n + e.sets.filter((x) => x.done).length, 0);
   return (
@@ -37,7 +37,7 @@ function ActiveCard() {
       <Card style={{ borderWidth: 1, borderColor: C.good }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12 }}>
           <Text style={[t.body, { flexShrink: 1 }]}>In progress: {active.name}</Text>
-          <Text style={[t.body, { color: C.good }]}>{Math.max(0, Math.floor((now - active.startedMs) / 60_000))} min</Text>
+          <Text style={[t.body, { color: C.good, fontVariant: ['tabular-nums'] }]}>{formatTime(Math.floor((now - active.startedMs) / 1000))}</Text>
         </View>
         <Text style={t.small}>
           {done} set{done === 1 ? '' : 's'} ticked · tap to go back to it

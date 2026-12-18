@@ -25,6 +25,8 @@ jobs:
       - run: npm ci
       - run: npx expo prebuild --platform android --no-install
       - name: Build x86_64 release APK
+        env:
+          EXPO_PUBLIC_UI_TEST: '1'
         run: |
           cd android
           ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=x86_64

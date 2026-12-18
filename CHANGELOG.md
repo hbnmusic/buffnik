@@ -1,5 +1,8 @@
 # Changelog
 
+## Build 19
+- The workout clock counts seconds (12:34, or 1:02:05 past an hour), on the workout screen and on the Train tab's "In progress" card. The rest timer already did.
+
 ## Build 18
 - **Strong's newer export imports.** Export Strong Data now produces columns like "Exercise", "Set", "Workout Duration (s)", "Duration (s)", "Distance (ft)" and "Timezone"; Buffnik read only the older "Exercise Name" / "Set Order" layout and said the file was not a Strong export. Both layouts now work. Tested on a real export: 185 workouts from May 2021 to December 2026.
 - Timed and cardio sets from Strong (Stairmaster, walking, rowing) are kept with their time and distance, so they show in charts and history.

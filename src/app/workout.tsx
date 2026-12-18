@@ -36,7 +36,7 @@ import { CONFIG } from '@/engine';
 import type { WeightUnit } from '@/data/strongCsv';
 import { useGame } from '@/state/GameProvider';
 import type { FinishSummary } from '@/state/service';
-import { useNow, useWorkout } from '@/state/WorkoutProvider';
+import { CLOCK_TICK_MS, useNow, useWorkout } from '@/state/WorkoutProvider';
 import { ExercisePicker } from '@/ui/ExercisePicker';
 import { Bar, Btn, C, Card, Chip, inputStyle, Row, t } from '@/ui/theme';
 import { applyTargets, FEELING_LABEL, type Feeling } from '@/data/coaching';
@@ -192,15 +192,15 @@ function ExerciseCard({ w, i, previous, onError }: { w: ActiveWorkout; i: number
   );
 }
 
-/** How long the workout has been going, in minutes. It redraws itself only, and rarely. */
+/** How long the workout has been going (m:ss, or h:mm:ss past an hour). It redraws only itself. */
 function Clock({ startedMs }: { startedMs: number }) {
-  const now = useNow(15_000);
-  return <Text style={{ color: C.muted, fontSize: 15 }}>{Math.max(0, Math.floor((now - startedMs) / 60_000))} min</Text>;
+  const now = useNow(CLOCK_TICK_MS);
+  return <Text style={{ color: C.muted, fontSize: 15, fontVariant: ['tabular-nums'] }}>{formatTime(Math.floor((now - startedMs) / 1000))}</Text>;
 }
 
 function RestBanner({ w }: { w: ActiveWorkout }) {
   const { update } = useWorkout();
-  const now = useNow(500);
+  const now = useNow(process.env.EXPO_PUBLIC_UI_TEST === '1' ? CLOCK_TICK_MS : 500);
   const left = restRemainingSec(w, now);
   useEffect(() => {
     if (w.restEndsMs && left === 0) update((cur) => skipRest(cur));

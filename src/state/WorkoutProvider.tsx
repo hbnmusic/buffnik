@@ -130,6 +130,12 @@ export function WorkoutProvider({ children }: { children: ReactNode }) {
 }
 
 /** The current time, updated every `ms`, on the boundary (so several clocks on screen tick together). */
+/**
+ * The emulator test build sets EXPO_PUBLIC_UI_TEST: its screen reader needs the screen to sit still for a second, so
+ * there clocks redraw every 15 seconds instead of every second. Phone builds tick every second.
+ */
+export const CLOCK_TICK_MS = process.env.EXPO_PUBLIC_UI_TEST === '1' ? 15_000 : 1000;
+
 export function useNow(ms = 1000): number {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
