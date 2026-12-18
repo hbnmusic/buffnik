@@ -3,11 +3,14 @@ import assert from 'node:assert/strict';
 import {
   addExercise,
   addSet,
+  addWarmups,
   adjustRest,
   cycleTag,
   differsFromRoutine,
   finishWorkout,
   formatTime,
+  leaveSuperset,
+  makeSuperset,
   moveExercise,
   newWorkout,
   parseActiveWorkout,
@@ -15,13 +18,18 @@ import {
   parseTime,
   placeholderFor,
   previousValues,
+  replaceExercise,
   restRemainingSec,
   routineFromWorkout,
+  setExerciseNote,
   setLabel,
+  setTag,
   skipRest,
+  startRest,
   toggleSet,
   updateRoutineFromWorkout,
   updateSet,
+  warmupSets,
   workoutFromRoutine,
   type ActiveWorkout,
   type Routine,
@@ -224,4 +232,59 @@ test('workout log: a saved workout in progress survives a restart', () => {
   assert.deepEqual(back, w);
   assert.equal(parseActiveWorkout('nope'), null);
   assert.equal(parseActiveWorkout(null), null);
+});
+
+test('logger: warm-up ramp, rounded to the step, never below the empty bar', () => {
+  assert.deepEqual(warmupSets(225, 'Squat (Barbell)', 'lb', 10), [
+    { weight: 90, reps: 5 },
+    { weight: 140, reps: 5 },
+    { weight: 180, reps: 3 },
+  ]);
+  assert.deepEqual(warmupSets(65, 'Bench Press (Barbell)', 'lb', 5), [{ weight: 45, reps: 5 }, { weight: 50, reps: 3 }]);
+  assert.deepEqual(warmupSets(10, 'Lateral Raise (Dumbbell)', 'lb', 5), [{ weight: 5, reps: 5 }]);
+  let w = addExercise(newWorkout(0, 'lb'), { name: 'Squat (Barbell)', kind: 'weight' }, 3);
+  w = addWarmups(w, 0, warmupSets(225, 'Squat (Barbell)', 'lb', 10));
+  assert.equal(w.exercises[0].sets.length, 6);
+  assert.deepEqual(w.exercises[0].sets.slice(0, 3).map((x) => x.tag), ['warmup', 'warmup', 'warmup']);
+  assert.equal(setLabel(w.exercises[0], 3), '1');
+  // Adding again replaces the unticked warm-ups instead of stacking them.
+  assert.equal(addWarmups(w, 0, warmupSets(225, 'Squat (Barbell)', 'lb', 10)).exercises[0].sets.length, 6);
+});
+
+test('logger: superset rests only after the last exercise, using the longest rest', () => {
+  let w = newWorkout(0, 'lb');
+  w = addExercise(w, { name: 'Bench Press (Barbell)', kind: 'weight' }, 2, 120);
+  w = addExercise(w, { name: 'Lat Pulldown (Cable)', kind: 'weight' }, 2, 60);
+  w = addExercise(w, { name: 'Bicep Curl (Dumbbell)', kind: 'weight' }, 2, 60);
+  w = makeSuperset(w, 0, 2);
+  assert.deepEqual(w.exercises.map((e) => e.name), ['Bench Press (Barbell)', 'Bicep Curl (Dumbbell)', 'Lat Pulldown (Cable)']);
+  assert.ok(w.exercises[0].group && w.exercises[0].group === w.exercises[1].group);
+  const a = toggleSet(w, 0, 0, { weight: 135, reps: 8 }, 1000);
+  assert.ok(a.ok && a.workout.restEndsMs === undefined);
+  const b = toggleSet(a.ok ? a.workout : w, 1, 0, { weight: 25, reps: 10 }, 2000);
+  assert.ok(b.ok);
+  if (b.ok) {
+    assert.equal(b.workout.restEndsMs, 2000 + 120_000);
+    assert.deepEqual(b.workout.restSet, { key: w.exercises[1].key, s: 0 });
+    assert.equal(skipRest(b.workout).restSet, undefined);
+  }
+  const left = leaveSuperset(w, 1);
+  assert.equal(left.exercises[0].group, undefined, 'a group of one stops being a superset');
+});
+
+test('logger: replace keeps set count and place; set types by menu; manual rest', () => {
+  let w = addExercise(newWorkout(0, 'lb'), { name: 'Bench Press (Barbell)', kind: 'weight' }, 3);
+  w = setTag(w, 0, 0, 'warmup');
+  w = replaceExercise(w, 0, { name: 'Pull Up (Assisted)', kind: 'assisted' });
+  assert.equal(w.exercises[0].name, 'Pull Up (Assisted)');
+  assert.equal(w.exercises[0].kind, 'assisted');
+  assert.deepEqual(w.exercises[0].sets.map((x) => x.tag), ['warmup', undefined, undefined]);
+  w = setTag(w, 0, 0, undefined);
+  assert.equal(w.exercises[0].sets[0].tag, undefined);
+  w = setExerciseNote(w, 0, 'Seat 4');
+  assert.equal(w.exercises[0].note, 'Seat 4');
+  assert.equal(setExerciseNote(w, 0, '  ').exercises[0].note, undefined);
+  const r = startRest(w, 90, 5000);
+  assert.equal(r.restEndsMs, 95_000);
+  assert.equal(r.restSet, undefined);
 });

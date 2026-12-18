@@ -6,7 +6,7 @@ import type { WeightUnit } from '../data/strongCsv';
 import { registerBackgroundSync } from './background';
 import { announceAndSchedule, runSyncCycle } from './cycle';
 import { requestNotificationPermission } from './notify';
-import { buy, buyLook, importStrong, loadGame, logWeight, logWorkout, saveCharacters, refreshSteam, adoptSheetPack, setWorkoutDuration, saveCustomExercises, saveRoutines, savePlan, type BuyResult, type Loaded, type StrongImportSummary } from './service';
+import { buy, buyLook, importStrong, loadGame, logWeight, logWorkout, saveCharacters, refreshSteam, adoptSheetPack, setWorkoutDuration, saveCustomExercises, saveRoutines, savePlan, saveStickyNote, type BuyResult, type Loaded, type StrongImportSummary } from './service';
 import type { ExerciseDef } from '../data/exercises';
 import type { Routine } from '../data/workoutLog';
 import type { TrainingPlan } from '../data/training';
@@ -61,6 +61,7 @@ interface GameContextValue {
   store: () => Store;
   saveRoutineList: (routines: Routine[]) => Promise<void>;
   saveCustomExerciseList: (list: ExerciseDef[]) => Promise<void>;
+  saveSticky: (exercise: string, note: string) => Promise<void>;
   saveTrainingPlan: (plan: TrainingPlan | null) => Promise<void>;
   /** An AI answer shared to Buffnik, waiting for the paste screen. */
   pendingAi: string | null;
@@ -250,6 +251,10 @@ export function GameProvider({ children }: { children: ReactNode }) {
     },
     saveCustomExerciseList: async (list) => {
       await withStore((s) => saveCustomExercises(s, list));
+      await refresh();
+    },
+    saveSticky: async (exercise, note) => {
+      await withStore((s) => saveStickyNote(s, exercise, note));
       await refresh();
     },
     saveTrainingPlan: async (plan) => {

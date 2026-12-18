@@ -43,8 +43,10 @@ export interface LogExercise {
   /** 0 = no rest timer for this exercise. */
   restSec: number;
   sets: LogSet[];
-  /** Coaching note for today (why the targets are what they are). */
+  /** Coaching note for today (why the targets are what they are), or your own note for this exercise today. */
   note?: string;
+  /** Exercises sharing a group id are a superset: the rest timer runs only after the last one in the group. */
+  group?: string;
 }
 
 export interface ActiveWorkout {
@@ -59,6 +61,8 @@ export interface ActiveWorkout {
   restTotalSec?: number;
   /** The exercise whose set started the rest, for the reminder text. */
   restAfter?: string;
+  /** Which set started the rest (exercise key and set index), so the countdown is drawn under that set. */
+  restSet?: { key: string; s: number };
   note?: string;
   /** The place in the training plan's rotation this workout fills; finishing it moves the plan on. */
   planSlot?: number;
@@ -250,6 +254,77 @@ export const cycleTag = (w: ActiveWorkout, i: number, s: number) =>
 
 export const setRest = (w: ActiveWorkout, i: number, restSec: number) => mapExercise(w, i, (e) => ({ ...e, restSec }));
 
+export const setTag = (w: ActiveWorkout, i: number, s: number, tag: SetTag | undefined) =>
+  mapExercise(w, i, (e) => ({
+    ...e,
+    sets: e.sets.map((x, k) => {
+      if (k !== s) return x;
+      const { tag: _old, ...rest } = x;
+      return tag ? { ...rest, tag } : rest;
+    }),
+  }));
+
+export const setExerciseNote = (w: ActiveWorkout, i: number, note: string) =>
+  mapExercise(w, i, (e) => {
+    const { note: _old, ...rest } = e;
+    return note.trim() ? { ...rest, note } : rest;
+  });
+
+/** Swap an exercise for another, keeping the number of sets and its place (and superset); values start empty. */
+export const replaceExercise = (w: ActiveWorkout, i: number, def: ExerciseDef) =>
+  mapExercise(w, i, (e) => ({
+    key: newKey(),
+    name: def.name,
+    kind: def.kind,
+    restSec: def.kind === 'cardio' ? 0 : e.restSec,
+    sets: e.sets.map((x) => emptySet(undefined, x.tag === 'warmup' ? 'warmup' : undefined)),
+    ...(e.group !== undefined ? { group: e.group } : {}),
+  }));
+
+/**
+ * Warm-up sets before the first working set: 40% x 5, 60% x 5, 80% x 3 of the working weight, rounded to the
+ * exercise's weight step; never below an empty bar on barbell lifts. Sets that round to the same weight are dropped.
+ */
+export function warmupSets(workingWeight: number, exerciseName: string, unit: WeightUnit, step: number): SetValues[] {
+  const bar = /\(barbell\)/i.test(exerciseName) ? (unit === 'lb' ? 45 : 20) : 0;
+  const out: SetValues[] = [];
+  for (const [share, reps] of [[0.4, 5], [0.6, 5], [0.8, 3]] as const) {
+    const weight = Math.max(bar, Math.round((workingWeight * share) / step) * step);
+    if (weight <= 0 || weight >= workingWeight || out.some((o) => o.weight === weight)) continue;
+    out.push({ weight, reps });
+  }
+  return out;
+}
+
+export const addWarmups = (w: ActiveWorkout, i: number, sets: SetValues[]) =>
+  mapExercise(w, i, (e) => ({ ...e, sets: [...sets.map((v) => emptySet(v, 'warmup')), ...e.sets.filter((x) => !(x.tag === 'warmup' && !x.done))] }));
+
+/** Put exercise j into a superset with exercise i, right after i's group. */
+export function makeSuperset(w: ActiveWorkout, i: number, j: number): ActiveWorkout {
+  const a = w.exercises[i];
+  const b = w.exercises[j];
+  if (!a || !b || i === j) return w;
+  const group = a.group ?? b.group ?? newKey();
+  const list = w.exercises.filter((_, k) => k !== j).map((e) => (e.key === a.key ? { ...e, group } : e));
+  let at = list.findIndex((e) => e.key === a.key);
+  while (list[at + 1]?.group === group) at++;
+  list.splice(at + 1, 0, { ...b, group });
+  return { ...w, exercises: list };
+}
+
+/** Take exercise i out of its superset; a group left with one exercise stops being a superset. */
+export function leaveSuperset(w: ActiveWorkout, i: number): ActiveWorkout {
+  const group = w.exercises[i]?.group;
+  if (group === undefined) return w;
+  const strip = (e: LogExercise): LogExercise => {
+    const { group: _g, ...rest } = e;
+    return rest;
+  };
+  let list = w.exercises.map((e, k) => (k === i ? strip(e) : e));
+  if (list.filter((e) => e.group === group).length === 1) list = list.map((e) => (e.group === group ? strip(e) : e));
+  return { ...w, exercises: list };
+}
+
 /** The number shown for set s: working sets are numbered 1, 2, 3; warm-ups show W. */
 export function setLabel(e: LogExercise, s: number): string {
   const x = e.sets[s];
@@ -314,7 +389,11 @@ export function toggleSet(w: ActiveWorkout, i: number, s: number, placeholder: S
     distance: v.distance !== undefined ? String(v.distance) : '',
   };
   let next = mapExercise(w, i, (ex) => ({ ...ex, sets: ex.sets.map((y, k) => (k === s ? filled : y)) }));
-  if (e.restSec > 0) next = { ...next, restEndsMs: nowMs + e.restSec * 1000, restTotalSec: e.restSec, restAfter: e.name };
+  const nextInGroup = e.group !== undefined && w.exercises[i + 1]?.group === e.group;
+  if (nextInGroup) return { ok: true, workout: skipRest(next) };
+  // In a superset the rest uses the longest rest of the group, after its last exercise.
+  const restSec = e.group !== undefined ? Math.max(0, ...w.exercises.filter((x) => x.group === e.group).map((x) => x.restSec)) : e.restSec;
+  if (restSec > 0) next = { ...next, restEndsMs: nowMs + restSec * 1000, restTotalSec: restSec, restAfter: e.name, restSet: { key: e.key, s } };
   return { ok: true, workout: next };
 }
 
@@ -332,8 +411,15 @@ export function adjustRest(w: ActiveWorkout, bySec: number, nowMs: number): Acti
 }
 
 export function skipRest(w: ActiveWorkout): ActiveWorkout {
-  const { restEndsMs: _a, restTotalSec: _b, restAfter: _c, ...rest } = w;
+  const { restEndsMs: _a, restTotalSec: _b, restAfter: _c, restSet: _d, ...rest } = w;
   return rest;
+}
+
+/** Start a rest timer by hand (the timer button at the top), not tied to a set. */
+export function startRest(w: ActiveWorkout, seconds: number, nowMs: number): ActiveWorkout {
+  const cleared = skipRest(w);
+  if (seconds <= 0) return cleared;
+  return { ...cleared, restEndsMs: nowMs + seconds * 1000, restTotalSec: seconds };
 }
 
 export function doneSetCount(w: ActiveWorkout): number {

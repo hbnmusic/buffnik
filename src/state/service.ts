@@ -70,6 +70,8 @@ export interface Loaded {
   body: BodyCompReading[];
   routines: Routine[];
   customExercises: ExerciseDef[];
+  /** Sticky notes per exercise name: shown every time that exercise is in a workout. */
+  stickyNotes: Record<string, string>;
   /** The training plan, or null until you set one up. */
   plan: TrainingPlan | null;
 }
@@ -106,7 +108,7 @@ export async function setWorkoutDuration(store: Store, workoutId: string, minute
 
 export async function loadGame(store: Store, today = todayLocal()): Promise<Loaded> {
   const startDate = await ensureStartDate(store, today);
-  const [sessions, recovery, body, purchases, lastSync, strongUnit, settings, lastBackup, packs, book, catalog, steam, routinesRaw, customRaw, planRaw] = await Promise.all([
+  const [sessions, recovery, body, purchases, lastSync, strongUnit, settings, lastBackup, packs, book, catalog, steam, routinesRaw, customRaw, planRaw, stickyRaw] = await Promise.all([
     store.listSessions(),
     store.listRecovery(),
     store.listBody(),
@@ -122,6 +124,7 @@ export async function loadGame(store: Store, today = todayLocal()): Promise<Load
     store.getMeta('routines'),
     store.getMeta('customExercises'),
     store.getMeta('trainingPlan'),
+    store.getMeta('stickyNotes'),
   ]);
   const built = buildActivityEvents(sessions, deviceLocalDate, settings.maxHr);
   const workouts = applyDurationOverrides(built.workouts, await loadDurationOverrides(store));
@@ -161,6 +164,7 @@ export async function loadGame(store: Store, today = todayLocal()): Promise<Load
     routines: parseRoutines(routinesRaw),
     customExercises: parseCustomExercises(customRaw),
     plan: parsePlan(planRaw),
+    stickyNotes: parseStickyNotes(stickyRaw),
   };
 }
 
@@ -172,6 +176,23 @@ export async function savePlan(store: Store, plan: TrainingPlan | null): Promise
 
 export async function saveRoutines(store: Store, routines: Routine[]): Promise<void> {
   await store.setMeta('routines', JSON.stringify(routines));
+}
+
+export function parseStickyNotes(raw: string | null): Record<string, string> {
+  try {
+    const v = raw ? (JSON.parse(raw) as unknown) : {};
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return {};
+    return Object.fromEntries(Object.entries(v as Record<string, unknown>).filter((e): e is [string, string] => typeof e[1] === 'string' && e[1].trim() !== ''));
+  } catch {
+    return {};
+  }
+}
+
+export async function saveStickyNote(store: Store, exercise: string, note: string): Promise<void> {
+  const all = parseStickyNotes(await store.getMeta('stickyNotes'));
+  if (note.trim()) all[exercise] = note.trim();
+  else delete all[exercise];
+  await store.setMeta('stickyNotes', JSON.stringify(all));
 }
 
 export async function saveCustomExercises(store: Store, list: ExerciseDef[]): Promise<void> {

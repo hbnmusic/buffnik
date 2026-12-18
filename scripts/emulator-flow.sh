@@ -32,6 +32,15 @@ tap_text() {
   adb shell input tap $(center_of "$b")
   echo ">>> tapped: $1 at $(center_of "$b")"
 }
+tap_desc() { # tap a control by its accessibility label (content-desc)
+  ui
+  local b
+  b=$(grep -o "content-desc=\"$1\"[^>]*bounds=\"[^\"]*\"" ui.xml | head -1 | grep -o 'bounds="[^"]*"' | sed -e 's/bounds="//' -e 's/"$//')
+  if [ -z "$b" ]; then echo "!!! could not find control: $1"; return 1; fi
+  # shellcheck disable=SC2046
+  adb shell input tap $(center_of "$b")
+}
+
 tap_edit() { # $1 = index of the EditText on screen (0-based)
   ui
   local b
@@ -53,21 +62,27 @@ adb shell input keyevent 4; sleep 3
 texts tap-check-back
 tap_text "Start an empty workout"; sleep 5
 texts workout-empty
-tap_text "+ Add exercise"; sleep 4
+tap_text "ADD EXERCISES"; sleep 4
 texts picker
 tap_text "Bench Press (Barbell)"; sleep 4
 texts workout-bench
 tap_edit 1 && adb shell input text 135 && sleep 1
 tap_edit 2 && adb shell input text 8 && sleep 1
 texts workout-typed
-tap_text "✓"; sleep 3
+tap_desc "Tick set"; sleep 3
 adb exec-out screencap -p > shots/rest-running.png
 echo "(waiting for the 90-second rest to end; the countdown keeps the screen busy)"
 sleep 92
 texts workout-ticked
-tap_text "+ Add set"; sleep 2
+tap_text "ADD SET (1:30)"; sleep 2
 texts workout-two-sets
-tap_text "Finish"; sleep 3
+tap_desc "Bench Press (Barbell) options"; sleep 2
+adb exec-out screencap -p > shots/exercise-menu.png
+texts exercise-menu
+tap_text "Add warm-up sets"; sleep 2
+adb exec-out screencap -p > shots/warmups.png
+texts warmups
+tap_text "FINISH"; sleep 3
 texts finish-confirm
 tap_text "FINISH" || tap_text "Finish"; sleep 8
 texts summary
@@ -100,6 +115,7 @@ scroll_down
 texts generate-bottom
 tap_text "Start this workout"; sleep 5
 texts workout-generated
+tap_desc "Workout options"; sleep 2
 tap_text "Targets for today"; sleep 2
 texts targets-open
 tap_text "Set targets"; sleep 3
