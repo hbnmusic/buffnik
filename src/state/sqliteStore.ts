@@ -7,6 +7,7 @@ import type { BodySource, SessionSource, Store } from './store';
 
 const SCHEMA = `
 PRAGMA journal_mode = WAL;
+PRAGMA busy_timeout = 5000;
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, source TEXT NOT NULL, start_ms INTEGER NOT NULL, json TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS recovery (date TEXT PRIMARY KEY, json TEXT NOT NULL);
@@ -14,9 +15,29 @@ CREATE TABLE IF NOT EXISTS body (date TEXT NOT NULL, source TEXT NOT NULL, json 
 CREATE TABLE IF NOT EXISTS purchases (id TEXT PRIMARY KEY, date TEXT NOT NULL, json TEXT NOT NULL);
 `;
 
-export async function openSqliteStore(): Promise<Store> {
+let opened: Promise<Store> | null = null;
+
+/** The app and the background sync share one connection, so their writes queue instead of colliding. */
+export function openSqliteStore(): Promise<Store> {
+  opened ??= open().catch((e) => {
+    opened = null;
+    throw e;
+  });
+  return opened;
+}
+
+async function open(): Promise<Store> {
   const db = await SQLite.openDatabaseAsync('buffnik.db');
   await db.execAsync(SCHEMA);
+
+  // One write at a time: SQLite cannot start a transaction inside another, and a failed one would undo its neighbours.
+  let tail: Promise<unknown> = Promise.resolve();
+  const queued = <T,>(job: () => Promise<T>): Promise<T> => {
+    const run = tail.then(job, job);
+    tail = run.catch(() => undefined);
+    return run;
+  };
+  const transaction = (job: () => Promise<void>) => queued(() => db.withTransactionAsync(job));
 
   const docs = async <T,>(sql: string, ...params: (string | number)[]): Promise<T[]> =>
     (await db.getAllAsync<{ json: string }>(sql, ...params)).map((r) => JSON.parse(r.json) as T);
@@ -35,7 +56,7 @@ export async function openSqliteStore(): Promise<Store> {
       };
     },
     async restoreAll(d) {
-      await db.withTransactionAsync(async () => {
+      await transaction(async () => {
         for (const t of ['meta', 'sessions', 'recovery', 'body', 'purchases']) await db.runAsync(`DELETE FROM ${t}`);
         for (const [k, v] of Object.entries(d.meta)) await db.runAsync('INSERT INTO meta (key, value) VALUES (?, ?)', k, v);
         for (const s of d.sessions) await db.runAsync('INSERT OR REPLACE INTO sessions (id, source, start_ms, json) VALUES (?, ?, ?, ?)', s.session.id, s.source, s.session.startMs, JSON.stringify(s.session));
@@ -49,11 +70,11 @@ export async function openSqliteStore(): Promise<Store> {
       return row?.value ?? null;
     },
     async setMeta(key, value) {
-      await db.runAsync('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)', key, value);
+      await queued(() => db.runAsync('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)', key, value));
     },
 
     async replaceHcSessions(sinceMs, sessions) {
-      await db.withTransactionAsync(async () => {
+      await transaction(async () => {
         await db.runAsync("DELETE FROM sessions WHERE source = 'hc' AND start_ms >= ?", sinceMs);
         for (const s of sessions) {
           await db.runAsync('INSERT OR REPLACE INTO sessions (id, source, start_ms, json) VALUES (?, ?, ?, ?)', s.id, 'hc', s.startMs, JSON.stringify(s));
@@ -61,7 +82,7 @@ export async function openSqliteStore(): Promise<Store> {
       });
     },
     async upsertSessions(source, sessions) {
-      await db.withTransactionAsync(async () => {
+      await transaction(async () => {
         for (const s of sessions) {
           await db.runAsync('INSERT OR REPLACE INTO sessions (id, source, start_ms, json) VALUES (?, ?, ?, ?)', s.id, source, s.startMs, JSON.stringify(s));
         }
@@ -77,14 +98,14 @@ export async function openSqliteStore(): Promise<Store> {
     },
 
     async upsertRecovery(rows) {
-      await db.withTransactionAsync(async () => {
+      await transaction(async () => {
         for (const r of rows) await db.runAsync('INSERT OR REPLACE INTO recovery (date, json) VALUES (?, ?)', r.date, JSON.stringify(r));
       });
     },
     listRecovery: () => docs<DailyRecovery>('SELECT json FROM recovery ORDER BY date'),
 
     async upsertBody(source, rows) {
-      await db.withTransactionAsync(async () => {
+      await transaction(async () => {
         for (const r of rows) await db.runAsync('INSERT OR REPLACE INTO body (date, source, json) VALUES (?, ?, ?)', r.date, source, JSON.stringify(r));
       });
     },
@@ -97,7 +118,7 @@ export async function openSqliteStore(): Promise<Store> {
     },
 
     async addPurchase(p) {
-      await db.runAsync('INSERT OR REPLACE INTO purchases (id, date, json) VALUES (?, ?, ?)', p.id, p.date, JSON.stringify(p));
+      await queued(() => db.runAsync('INSERT OR REPLACE INTO purchases (id, date, json) VALUES (?, ?, ?)', p.id, p.date, JSON.stringify(p)));
     },
     listPurchases: () => docs<Purchase>('SELECT json FROM purchases ORDER BY date, id'),
   };

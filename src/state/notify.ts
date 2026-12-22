@@ -69,7 +69,7 @@ export async function scheduleRestAlert(endsAt: Date, nextExercise: string): Pro
   await Notifications.scheduleNotificationAsync({
     identifier: REST_ID,
     content: { title: 'Rest over', body: `Next set: ${nextExercise}` },
-    trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: endsAt, channelId: REST_CHANNEL },
+    trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: endsAt, channelId: REST_CHANNEL, delivery: 'alarmClock' },
   });
 }
 

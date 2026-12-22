@@ -1,5 +1,17 @@
 # Changelog
 
+## Build 23
+- **Step days count as workouts.** Reaching 10,000 steps in a day counts as one workout toward the week. 10k / 15k / 20k / 25k / 30k pay about 120 / 190 / 275 / 360 / 445 coins (the highest tier reached that day). Days since the game started count too. Auto-detected walks that day are part of it; steps from runs and hand-logged walks are left out, since those already count. Home shows today's steps and the next tier.
+- **A missed week no longer costs coins.** It still resets the streak, heals the bosses and lowers untrained stats.
+- **Travel no longer moves workouts to other days.** Each workout keeps the local date where it happened; ones without a recorded zone (most Strong history) use New York time. A past day's steps are kept as first counted.
+- **Warm-ups no longer leak into working sets:** suggestions match warm-ups with warm-ups and working sets with working sets, and last time's warm-ups come back as warm-ups.
+- **Forgot to finish?** If the last set was over 20 minutes ago, FINISH offers to end the workout at that set.
+- PHY no longer resets after a weigh-in without body fat.
+- Re-importing Strong keeps each workout's rating and does not store a workout twice when the export was made in another time zone.
+- Rest alerts use an exact alarm (Android shows an alarm icon while you rest), the screen stays on during a workout, and the rest bar stays under its set when sets are added or removed.
+- Cycling inside a lifting session damages Five Boros.
+- Syncs can no longer collide; the Train tab builds the exercise list once instead of once per card; two unused packages removed and security updates applied to build tools.
+
 ## Build 22
 - **Volume earns coins.** Every working set now pays (about 8 coins a set, warm-ups excluded, up to 40 sets a workout), assisted and bodyweight sets included; weight moved pays 2.5× more than before. Your 52-minute, 15-set Nov 13 session goes from 155 to about 310 coins.
 - **Workout meter bonus:** finishing at Target hit adds 48 coins; Blown out of the water adds 96. The meter level is saved with the workout when you finish it (or import it from Strong), so later plan changes do not change past rewards.

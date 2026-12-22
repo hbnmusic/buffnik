@@ -7,6 +7,26 @@ export const LB_PER_KG = 2.2046226218;
 export const KM_PER_MILE = 1.609344;
 
 export const CONFIG = {
+  /** Where you live. Workouts whose own time zone is unknown are dated by this zone, never by where the phone is now. */
+  homeTimeZone: 'America/New_York',
+
+  /**
+   * Step days: reaching a tier makes the whole day one walking workout. `points` are volume points and replace the
+   * per-minute points (≈ 120, 190, 275, 360 and 445 coins, plus variety). [proposal]
+   */
+  stepDays: {
+    tiers: [
+      { steps: 10_000, points: 50 },
+      { steps: 15_000, points: 80 },
+      { steps: 20_000, points: 115 },
+      { steps: 25_000, points: 150 },
+      { steps: 30_000, points: 185 },
+    ],
+    /** Used for the day's walking time, and to leave out the steps of runs and walks that already counted. */
+    stepsPerWalkMinute: 110,
+    stepsPerRunMinute: 160,
+  },
+
   /** A session must last at least this long to count toward the weekly target. */
   minCreditedMinutes: 20,
 
@@ -95,7 +115,8 @@ export const CONFIG = {
     bonusWorkoutXp: 100,
     freezeEveryNWeeksOnTarget: 4,
     maxBankedFreezes: 3,
-    missedWeekCoinPenalty: 250,
+    /** A missed week costs the streak and heals the bosses, but no coins. */
+    missedWeekCoinPenalty: 0,
     missedWeekStatDecay: 0.05,
     idleStatDecay: 0.02,
     idleWeeksBeforeDecay: 2,

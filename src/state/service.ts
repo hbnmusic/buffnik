@@ -26,7 +26,7 @@ import {
 import { planTactics } from '../data/goals';
 import { inferType, meterLevelForSets, sessionTargets, workoutMeter } from '../data/sessionMeter';
 import { defaultPlan } from '../data/training';
-import { applyDurationOverrides, buildActivityEvents, deviceLocalDate, strongToRaw, type DurationOverrides, type RawSession } from '../data/ingest';
+import { applyDurationOverrides, buildActivityEvents, deviceLocalDate, homeLocalDate, strongToRaw, withStepDays, type DurationOverrides, type RawSession } from '../data/ingest';
 import { looksLikeStrongCsv, parseStrongCsv, type WeightUnit } from '../data/strongCsv';
 import { looksLikeStrongShare, parseStrongShare } from '../data/strongShare';
 import type { PackManifest } from '../data/packs';
@@ -50,6 +50,8 @@ export interface Loaded {
   state: GameState;
   /** Workouts that count, newest first. */
   workouts: ActivityEvent[];
+  /** Steps so far today, if known. */
+  stepsToday?: number;
   /** Walks that do not count as workouts. */
   walks: ActivityEvent[];
   latestWeightLb?: number;
@@ -109,8 +111,20 @@ export async function setWorkoutDuration(store: Store, workoutId: string, minute
   await store.setMeta('durationOverrides', JSON.stringify(overrides));
 }
 
+/**
+ * Once, on the update to build 23: workouts logged in Buffnik so far get the date they have now, for good. Others
+ * without a recorded zone are dated at home (see homeLocalDate).
+ */
+async function fixSessionDates(store: Store): Promise<void> {
+  if (await store.getMeta('sessionDatesFixed')) return;
+  const undated = (await store.listSessions()).filter((s) => !s.date && (s.id.startsWith('log:') || s.id.startsWith('manual:')));
+  if (undated.length) await store.upsertSessions('manual', undated.map((s) => ({ ...s, date: deviceLocalDate(s.startMs) })));
+  await store.setMeta('sessionDatesFixed', '1');
+}
+
 export async function loadGame(store: Store, today = todayLocal()): Promise<Loaded> {
   const startDate = await ensureStartDate(store, today);
+  await fixSessionDates(store);
   const [sessions, recovery, body, purchases, lastSync, strongUnit, settings, lastBackup, packs, book, catalog, steam, routinesRaw, customRaw, planRaw, stickyRaw] = await Promise.all([
     store.listSessions(),
     store.listRecovery(),
@@ -129,8 +143,8 @@ export async function loadGame(store: Store, today = todayLocal()): Promise<Load
     store.getMeta('trainingPlan'),
     store.getMeta('stickyNotes'),
   ]);
-  const built = buildActivityEvents(sessions, deviceLocalDate, settings.maxHr);
-  const workouts = applyDurationOverrides(built.workouts, await loadDurationOverrides(store));
+  const built = buildActivityEvents(sessions, homeLocalDate, settings.maxHr);
+  const workouts = withStepDays(applyDurationOverrides(built.workouts, await loadDurationOverrides(store)), recovery, startDate);
   const walks = built.walks;
   const inputs: GameInputs = { startDate, today, activities: workouts, recovery, body, purchases };
   const latest = body[body.length - 1];
@@ -150,6 +164,7 @@ export async function loadGame(store: Store, today = todayLocal()): Promise<Load
     today,
     state,
     workouts: [...workouts].reverse(),
+    stepsToday: recovery.find((r) => r.date === today)?.steps,
     walks: [...walks].reverse(),
     latestWeightLb: latest ? Math.round(latest.weightKg * LB_PER_KG * 10) / 10 : undefined,
     lastSync,
@@ -239,7 +254,7 @@ export async function finishLoggedWorkout(store: Store, w: ActiveWorkout, endMs 
   const plan = before.plan ?? defaultPlan();
   const { tactics } = planTactics(plan.targets, before.body, before.workouts, today, before.strongUnit);
   const meterLevel = workoutMeter(w, sessionTargets(plan, inferType(w, plan), tactics)).level;
-  await store.upsertSessions('manual', [{ ...done.result.session, meterLevel }]);
+  await store.upsertSessions('manual', [{ ...done.result.session, date: deviceLocalDate(w.startedMs), meterLevel }]);
   await saveActiveWorkout(store, null);
   // A workout started from the plan's "next up" moves the plan on to the following session.
   if (w.planSlot !== undefined && before.plan) await savePlan(store, { ...before.plan, next: w.planSlot + 1 });
@@ -298,8 +313,19 @@ export interface HealthData {
 }
 
 export async function applyHealthData(store: Store, data: HealthData, now = Date.now()): Promise<void> {
-  if (data.sessions) await store.replaceHcSessions(data.fromMs, data.sessions);
-  await store.upsertRecovery(data.recovery);
+  if (data.sessions) {
+    const known = new Map((await store.listSessions()).map((s) => [s.id, s]));
+    const dated = data.sessions.map((s) => {
+      const old = known.get(s.id);
+      return { ...s, date: s.date ?? old?.date ?? (old ? homeLocalDate(s.startMs) : deviceLocalDate(s.startMs)) };
+    });
+    await store.replaceHcSessions(data.fromMs, dated);
+  }
+  // Health Connect cuts days by the phone's current zone, so after a flight it would re-cut past days. A day's steps
+  // are kept as first counted once the day is two days old.
+  const locked = addDays(deviceLocalDate(now), -2);
+  const oldSteps = new Map((await store.listRecovery()).map((r) => [r.date, r.steps]));
+  await store.upsertRecovery(data.recovery.map((r) => (r.date < locked && oldSteps.get(r.date) !== undefined ? { ...r, steps: oldSteps.get(r.date) } : r)));
   await store.upsertBody('hc', data.body);
   await store.setMeta('lastSync', new Date(now).toISOString());
 }
@@ -337,18 +363,26 @@ export async function importStrong(store: Store, text: string, unit: WeightUnit,
   const before = await loadGame(store, today);
   const plan = before.plan ?? defaultPlan();
   const { tactics } = planTactics(plan.targets, before.body, before.workouts, today, parsed.unit);
+  const stored = await store.listSessions();
   const raws = parsed.sessions.flatMap((s) => {
     const r = strongToRaw(s);
-    return r ? [{ ...r, meterLevel: meterLevelForSets(s.sets, plan, tactics, parsed.unit) }] : [];
+    if (!r) return [];
+    // The same workout may have come in before under another clock (an export made in another zone, or a share): keep
+    // its id, so it is not stored twice, and the rating it was given then.
+    const minute = s.key.slice(0, 16);
+    const old =
+      stored.find((x) => x.id === r.id) ??
+      stored.find((x) => x.id.startsWith('strong:') && x.id.split('|')[1] === s.name && (Math.abs(x.startMs - r.startMs) < 60_000 || x.id.slice(7, 23) === minute));
+    return [{ ...r, id: old?.id ?? r.id, date: r.date ?? old?.date ?? homeLocalDate(r.startMs), meterLevel: old?.meterLevel ?? meterLevelForSets(s.sets, plan, tactics, parsed.unit) }];
   });
   const existing = await store.existingSessionIds(raws.map((r) => r.id));
   await store.upsertSessions('strong', raws);
 
   const startDate = await ensureStartDate(store, today);
-  const { workouts } = buildActivityEvents(await store.listSessions());
+  const { workouts } = buildActivityEvents(await store.listSessions(), homeLocalDate);
   const importedIds = new Set(raws.map((r) => r.id));
   const overrides = await loadDurationOverrides(store);
-  const inGame = raws.filter((r) => deviceLocalDate(r.startMs) >= startDate);
+  const inGame = raws.filter((r) => r.date >= startDate);
   const matched = workouts.filter((w) => importedIds.has(w.id) && w.origins.some((o) => o !== 'io.strongapp.strong')).length;
 
   return {
@@ -356,7 +390,7 @@ export async function importStrong(store: Store, text: string, unit: WeightUnit,
     added: raws.filter((r) => !existing.has(r.id)).length,
     alreadyImported: existing.size,
     matchedHealthConnect: matched,
-    beforeStart: parsed.sessions.filter((s) => s.date < startDate).length,
+    beforeStart: raws.filter((r) => r.date < startDate).length,
     skippedRows: parsed.skippedRows,
     weightUnit: parsed.unit,
     unitFromFile: parsed.unitFromFile,
@@ -391,13 +425,14 @@ function localTime(date: string, hour: number): number {
 /** A hand-entered workout. Fully credited; placed at a free slot in the day so it never merges with another. */
 export async function logWorkout(store: Store, w: ManualWorkout): Promise<void> {
   if (!(w.durationMin > 0)) throw new Error('Enter how long it lasted.');
-  const sameDay = (await store.listSessions()).filter((s) => s.manual && deviceLocalDate(s.startMs) === w.date).length;
+  const sameDay = (await store.listSessions()).filter((s) => s.manual && (s.date ?? deviceLocalDate(s.startMs)) === w.date).length;
   const startMs = localTime(w.date, 5 + (sameDay % 8) * 2);
   await store.upsertSessions('manual', [
     {
       id: `manual:${Date.now()}:${sameDay}:${Math.random().toString(36).slice(2, 6)}`,
       origin: 'com.buffnik.app',
       typeName: TYPE_FOR_KIND[w.kind],
+      date: w.date,
       startMs,
       endMs: startMs + w.durationMin * 60_000,
       ...(w.distanceKm ? { distanceKm: w.distanceKm } : {}),

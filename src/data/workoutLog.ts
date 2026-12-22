@@ -65,6 +65,8 @@ export interface ActiveWorkout {
   /** Which set started the rest (exercise key and set index), so the countdown is drawn under that set. */
   restSet?: { key: string; s: number };
   note?: string;
+  /** When the last set was ticked: where a workout you forgot to finish really ended. */
+  lastDoneMs?: number;
   /** The place in the training plan's rotation this workout fills; finishing it moves the plan on. */
   planSlot?: number;
   /** The session type the meter measures against, when you picked one. */
@@ -144,11 +146,14 @@ export function exerciseHistory(workouts: ActivityEvent[], name: string): { work
   return out.sort((a, b) => (a.workout.date < b.workout.date ? 1 : a.workout.date > b.workout.date ? -1 : 0));
 }
 
+/** A set from last time; warm-ups are marked so they only ever suggest values for warm-ups. */
+export type PreviousSet = SetValues & { warmup?: boolean };
+
 /** The sets from the last time you did this exercise, in order, as values in your unit. */
-export function previousValues(workouts: ActivityEvent[], name: string, unit: WeightUnit, excludeWorkoutId?: string): SetValues[] {
+export function previousValues(workouts: ActivityEvent[], name: string, unit: WeightUnit, excludeWorkoutId?: string): PreviousSet[] {
   const last = exerciseHistory(workouts, name).find((h) => h.workout.id !== excludeWorkoutId);
   if (!last) return [];
-  return last.sets.map((s) => setToValues(s, unit));
+  return last.sets.map((s) => ({ ...setToValues(s, unit), ...(s.warmup ? { warmup: true } : {}) }));
 }
 
 export function setToValues(s: StrengthSet, unit: WeightUnit): SetValues {
@@ -205,11 +210,11 @@ export function workoutFromRoutine(routine: Routine, startedMs: number, unit: We
   return w;
 }
 
-/** Add an exercise with as many sets as last time (at least one). */
-export function addExercise(w: ActiveWorkout, def: ExerciseDef, previousCount: number, restSec: number = CONFIG.training.defaultRestSec): ActiveWorkout {
+/** Add an exercise with as many working sets as last time (at least one), and as many warm-ups. */
+export function addExercise(w: ActiveWorkout, def: ExerciseDef, previousCount: number, restSec: number = CONFIG.training.defaultRestSec, warmupCount = 0): ActiveWorkout {
   const count = Math.max(1, Math.min(previousCount, 10));
   const rest = def.kind === 'cardio' ? 0 : restSec;
-  return { ...w, exercises: [...w.exercises, { key: newKey(), name: def.name, kind: def.kind, restSec: rest, sets: Array.from({ length: count }, () => emptySet()) }] };
+  return { ...w, exercises: [...w.exercises, { key: newKey(), name: def.name, kind: def.kind, restSec: rest, sets: [...Array.from({ length: Math.min(warmupCount, 5) }, () => emptySet(undefined, 'warmup')), ...Array.from({ length: count }, () => emptySet())] }] };
 }
 
 const mapExercise = (w: ActiveWorkout, i: number, fn: (e: LogExercise) => LogExercise | null): ActiveWorkout => ({
@@ -220,6 +225,16 @@ const mapExercise = (w: ActiveWorkout, i: number, fn: (e: LogExercise) => LogExe
     return next ? [next] : [];
   }),
 });
+
+/** After sets were added or removed, keep the running rest under the set that started it. */
+function followRest(before: ActiveWorkout, after: ActiveWorkout, i: number): ActiveWorkout {
+  const rs = before.restSet;
+  if (!rs || before.exercises[i]?.key !== rs.key) return after;
+  const s = after.exercises[i]?.sets.indexOf(before.exercises[i].sets[rs.s]) ?? -1;
+  if (s !== -1) return { ...after, restSet: { key: rs.key, s } };
+  const { restSet: _gone, ...rest } = after;
+  return rest;
+}
 
 export const removeExercise = (w: ActiveWorkout, i: number) => mapExercise(w, i, () => null);
 
@@ -238,7 +253,7 @@ export const addSet = (w: ActiveWorkout, i: number) =>
     return { ...e, sets: [...e.sets, emptySet(last && last.tag !== 'warmup' ? last.target : undefined)] };
   });
 
-export const removeSet = (w: ActiveWorkout, i: number, s: number) => mapExercise(w, i, (e) => ({ ...e, sets: e.sets.filter((_, k) => k !== s) }));
+export const removeSet = (w: ActiveWorkout, i: number, s: number) => followRest(w, mapExercise(w, i, (e) => ({ ...e, sets: e.sets.filter((_, k) => k !== s) })), i);
 
 export const updateSet = (w: ActiveWorkout, i: number, s: number, patch: Partial<Pick<LogSet, 'weight' | 'reps' | 'time' | 'distance'>>) =>
   mapExercise(w, i, (e) => ({ ...e, sets: e.sets.map((x, k) => (k === s ? { ...x, ...patch } : x)) }));
@@ -300,7 +315,7 @@ export function warmupSets(workingWeight: number, exerciseName: string, unit: We
 }
 
 export const addWarmups = (w: ActiveWorkout, i: number, sets: SetValues[]) =>
-  mapExercise(w, i, (e) => ({ ...e, sets: [...sets.map((v) => emptySet(v, 'warmup')), ...e.sets.filter((x) => !(x.tag === 'warmup' && !x.done))] }));
+  followRest(w, mapExercise(w, i, (e) => ({ ...e, sets: [...sets.map((v) => emptySet(v, 'warmup')), ...e.sets.filter((x) => !(x.tag === 'warmup' && !x.done))] })), i);
 
 /** Add more sets to exercise i (copies the last working set's target) or a new exercise with set targets. */
 export function addPlannedSets(w: ActiveWorkout, i: number, count: number): ActiveWorkout {
@@ -357,6 +372,20 @@ export function placeholderFor(set: LogSet, previous: SetValues | undefined, set
   return { ...(setAbove ?? {}), ...(previous ?? {}), ...(set.target ?? {}) };
 }
 
+/**
+ * Last time's matching set and the fallback values for set s. Warm-ups are matched with warm-ups and working sets with
+ * working sets, and a working set never copies a warm-up above it.
+ */
+export function suggestionFor(e: LogExercise, s: number, previous: PreviousSet[]): { prev?: PreviousSet; placeholder: SetValues } {
+  const warm = e.sets[s].tag === 'warmup';
+  const before = e.sets.flatMap((x, k) => (k < s && (x.tag === 'warmup') === warm ? [k] : []));
+  const prev = previous.filter((p) => !!p.warmup === warm)[before.length];
+  const k = before.at(-1);
+  const above = warm || k === undefined ? undefined : resolvedValues(e.sets[k], suggestionFor(e, k, previous).placeholder);
+  const { warmup: _w, ...placeholder } = placeholderFor(e.sets[s], prev, above) as PreviousSet;
+  return { ...(prev ? { prev } : {}), placeholder };
+}
+
 /** The values a set will be saved with: what was typed, or else the placeholder. */
 export function resolvedValues(set: LogSet, placeholder: SetValues): SetValues {
   const weight = parseNumber(set.weight) ?? placeholder.weight;
@@ -403,7 +432,7 @@ export function toggleSet(w: ActiveWorkout, i: number, s: number, placeholder: S
     time: v.seconds !== undefined ? formatTime(v.seconds) : '',
     distance: v.distance !== undefined ? String(v.distance) : '',
   };
-  let next = mapExercise(w, i, (ex) => ({ ...ex, sets: ex.sets.map((y, k) => (k === s ? filled : y)) }));
+  let next: ActiveWorkout = { ...mapExercise(w, i, (ex) => ({ ...ex, sets: ex.sets.map((y, k) => (k === s ? filled : y)) })), lastDoneMs: nowMs };
   const nextInGroup = e.group !== undefined && w.exercises[i + 1]?.group === e.group;
   if (nextInGroup) return { ok: true, workout: skipRest(next) };
   // In a superset the rest uses the longest rest of the group, after its last exercise.
@@ -435,6 +464,16 @@ export function startRest(w: ActiveWorkout, seconds: number, nowMs: number): Act
   const cleared = skipRest(w);
   if (seconds <= 0) return cleared;
   return { ...cleared, restEndsMs: nowMs + seconds * 1000, restTotalSec: seconds };
+}
+
+/** Idle time after which finishing asks whether the workout really ended at its last set. */
+const FORGOTTEN_AFTER_MS = 20 * 60_000;
+
+/** If the last set was ticked a while ago, when the workout probably ended; otherwise null. */
+export function forgottenEnd(w: ActiveWorkout, nowMs: number): number | null {
+  // A workout from before build 23 has no tick time: allow three minutes a set.
+  const last = w.lastDoneMs ?? w.startedMs + doneSetCount(w) * 3 * 60_000;
+  return nowMs - last > FORGOTTEN_AFTER_MS ? Math.max(last, w.startedMs + 60_000) : null;
 }
 
 export function doneSetCount(w: ActiveWorkout): number {

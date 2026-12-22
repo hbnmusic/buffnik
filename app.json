@@ -17,6 +17,7 @@
       "predictiveBackGestureEnabled": false,
       "package": "com.buffnik.app",
       "permissions": [
+        "android.permission.USE_EXACT_ALARM",
         "android.permission.health.READ_EXERCISE",
         "android.permission.health.READ_DISTANCE",
         "android.permission.health.READ_HEART_RATE",

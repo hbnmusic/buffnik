@@ -18,7 +18,8 @@ interface WorkoutContextValue {
   start: (w: ActiveWorkout) => void;
   update: (fn: (w: ActiveWorkout) => ActiveWorkout) => void;
   discard: () => Promise<void>;
-  finish: () => Promise<FinishSummary>;
+  /** Finish now, or at an earlier time if you forgot to. */
+  finish: (endMs?: number) => Promise<FinishSummary>;
 }
 
 const WorkoutContext = createContext<WorkoutContextValue | null>(null);
@@ -115,10 +116,15 @@ export function WorkoutProvider({ children }: { children: ReactNode }) {
     await persistNow();
   }, [persistNow]);
 
-  const finish = useCallback(async () => {
+  const finish = useCallback(async (endMs?: number) => {
     const cur = latest.current;
     if (!cur) throw new Error('There is no workout in progress.');
-    const summary = await finishLoggedWorkout(game.store(), cur);
+    // A save still waiting would write the finished workout back as "in progress".
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    saveTimer.current = null;
+    const summary = await finishLoggedWorkout(game.store(), cur, endMs);
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    saveTimer.current = null;
     latest.current = null;
     setActive(null);
     await cancelRestAlert();
@@ -129,13 +135,13 @@ export function WorkoutProvider({ children }: { children: ReactNode }) {
   return <WorkoutContext.Provider value={{ active, ready, start, update, discard, finish }}>{children}</WorkoutContext.Provider>;
 }
 
-/** The current time, updated every `ms`, on the boundary (so several clocks on screen tick together). */
 /**
  * The emulator test build sets EXPO_PUBLIC_UI_TEST: its screen reader needs the screen to sit still for a second, so
  * there clocks redraw every 15 seconds instead of every second. Phone builds tick every second.
  */
 export const CLOCK_TICK_MS = process.env.EXPO_PUBLIC_UI_TEST === '1' ? 15_000 : 1000;
 
+/** The current time, updated every `ms`, on the boundary (so several clocks on screen tick together). */
 export function useNow(ms = 1000): number {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {

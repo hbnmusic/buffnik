@@ -18,7 +18,7 @@ import {
 } from 'react-native-health-connect';
 
 import type { ActivityEvent, BodyCompReading, DailyRecovery } from '../engine/types';
-import { buildActivityEvents, buildBodyComp, buildDailyRecovery, hrHistogram, type HrSample, type RawSession, type RawSleep } from './ingest';
+import { buildActivityEvents, buildBodyComp, buildDailyRecovery, dateAtOffset, hrHistogram, type HrSample, type RawSession, type RawSleep } from './ingest';
 import { invertConstants, originLabel, summarizeOrigins, type OriginCount } from './originSummary';
 
 /** Record types Buffnik reads, in the order the diagnostics screen shows them. */
@@ -74,6 +74,11 @@ export { openHealthConnectSettings };
 const exerciseName = invertConstants(ExerciseType as unknown as Record<string, number>);
 
 const DAY_MS = 86_400_000;
+
+/** The local date where a record was made, when the app that wrote it saved its time zone. */
+function recordedDate(time: string, zone?: { totalSeconds?: number }): { date?: string } {
+  return zone?.totalSeconds !== undefined ? { date: dateAtOffset(Date.parse(time), zone.totalSeconds / 60) } : {};
+}
 
 /** Read every page of a record type in a time range, up to maxPages x 1000 records. */
 async function readAll<T extends RecordType>(
@@ -227,6 +232,7 @@ export async function readHealthSnapshot(days = 30, now = new Date()): Promise<H
         typeName: exerciseName(r.exerciseType),
         startMs: Date.parse(r.startTime),
         endMs: Date.parse(r.endTime),
+        ...recordedDate(r.startTime, r.startZoneOffset),
       }));
       for (let i = 0; i < records.length; i += 10) {
         const batch = records.slice(i, i + 10);
@@ -251,6 +257,7 @@ export async function readHealthSnapshot(days = 30, now = new Date()): Promise<H
       return records.map((r) => ({
         startMs: Date.parse(r.startTime),
         endMs: Date.parse(r.endTime),
+        ...recordedDate(r.endTime, (r as { endZoneOffset?: { totalSeconds?: number } }).endZoneOffset),
         stages: r.stages?.map((s) => ({ startMs: Date.parse(s.startTime), endMs: Date.parse(s.endTime), stage: s.stage })),
       }));
     },
@@ -261,9 +268,9 @@ export async function readHealthSnapshot(days = 30, now = new Date()): Promise<H
     'HRV',
     async () => {
       const { records } = await readAll('HeartRateVariabilityRmssd', startTime, endTime, 20);
-      return records.map((r) => ({ timeMs: Date.parse(r.time), rmssdMs: r.heartRateVariabilityMillis }));
+      return records.map((r) => ({ timeMs: Date.parse(r.time), rmssdMs: r.heartRateVariabilityMillis, ...recordedDate(r.time, r.zoneOffset) }));
     },
-    [] as { timeMs: number; rmssdMs: number }[],
+    [] as { timeMs: number; rmssdMs: number; date?: string }[],
   );
 
   const steps = await attempt(
@@ -281,25 +288,25 @@ export async function readHealthSnapshot(days = 30, now = new Date()): Promise<H
 
   const weights = await attempt(
     'Weight',
-    async () => (await readAll('Weight', startTime, endTime, 5)).records.map((r) => ({ timeMs: Date.parse(r.time), kg: r.weight.inKilograms })),
-    [] as { timeMs: number; kg: number }[],
+    async () => (await readAll('Weight', startTime, endTime, 5)).records.map((r) => ({ timeMs: Date.parse(r.time), kg: r.weight.inKilograms, ...recordedDate(r.time, r.zoneOffset) })),
+    [] as { timeMs: number; kg: number; date?: string }[],
   );
   const bodyFat = await attempt(
     'Body fat',
-    async () => (await readAll('BodyFat', startTime, endTime, 5)).records.map((r) => ({ timeMs: Date.parse(r.time), pct: r.percentage })),
-    [] as { timeMs: number; pct: number }[],
+    async () => (await readAll('BodyFat', startTime, endTime, 5)).records.map((r) => ({ timeMs: Date.parse(r.time), pct: r.percentage, ...recordedDate(r.time, r.zoneOffset) })),
+    [] as { timeMs: number; pct: number; date?: string }[],
   );
   const leanMass = await attempt(
     'Lean mass',
-    async () => (await readAll('LeanBodyMass', startTime, endTime, 5)).records.map((r) => ({ timeMs: Date.parse(r.time), kg: r.mass.inKilograms })),
-    [] as { timeMs: number; kg: number }[],
+    async () => (await readAll('LeanBodyMass', startTime, endTime, 5)).records.map((r) => ({ timeMs: Date.parse(r.time), kg: r.mass.inKilograms, ...recordedDate(r.time, r.zoneOffset) })),
+    [] as { timeMs: number; kg: number; date?: string }[],
   );
 
   // Bone mass lets Buffnik show the muscle mass Renpho shows (fat-free mass minus bone). It is optional: a missing
   // permission or no data is not an error.
-  let boneMass: { timeMs: number; kg: number }[] = [];
+  let boneMass: { timeMs: number; kg: number; date?: string }[] = [];
   try {
-    boneMass = (await readAll('BoneMass', startTime, endTime, 5)).records.map((r) => ({ timeMs: Date.parse(r.time), kg: r.mass.inKilograms }));
+    boneMass = (await readAll('BoneMass', startTime, endTime, 5)).records.map((r) => ({ timeMs: Date.parse(r.time), kg: r.mass.inKilograms, ...recordedDate(r.time, r.zoneOffset) }));
   } catch {
     boneMass = [];
   }

@@ -177,9 +177,9 @@ function WorkoutCard({ w, editable }: { w: ActivityEvent; editable: boolean }) {
       }}
     >
       <Card>
-        <Row left={`${w.kind[0].toUpperCase()}${w.kind.slice(1)} · ${w.durationMin} min`} right={shortDate(w.date)} />
+        <Row left={w.steps ? `Step day · ${w.steps.toLocaleString()} steps` : `${w.kind[0].toUpperCase()}${w.kind.slice(1)} · ${w.durationMin} min`} right={shortDate(w.date)} />
         <Text style={t.small}>
-          {[w.distanceKm ? `${w.distanceKm} km` : null, w.sets ? `${w.sets.length} sets` : null, w.zone3PlusMin ? `${w.zone3PlusMin} min hard` : null, w.manual ? 'logged by hand' : w.origins.map(originLabel).join(' + ')]
+          {[w.distanceKm ? `${w.distanceKm} km` : null, w.sets ? `${w.sets.length} sets` : null, w.zone3PlusMin ? `${w.zone3PlusMin} min hard` : null, w.steps ? 'counts as one workout' : w.manual ? 'logged by hand' : w.origins.map(originLabel).join(' + ')]
             .filter(Boolean)
             .join(' · ')}
         </Text>
@@ -233,7 +233,7 @@ export default function Workouts() {
           A workout counts when it lasts {CONFIG.minCreditedMinutes} minutes or more. Tap a workout to set its real length.
         </Text>
       )}
-      {counted.slice(0, 100).map((w) => <WorkoutCard key={w.id} w={w} editable />)}
+      {counted.slice(0, 100).map((w) => <WorkoutCard key={w.id} w={w} editable={!w.steps} />)}
       {history.length > 0 && (
         <>
           <Text style={[t.h2, { marginTop: 8 }]}>Before the game started</Text>
@@ -241,7 +241,7 @@ export default function Workouts() {
           {history.slice(0, 50).map((w) => <WorkoutCard key={w.id} w={w} editable={false} />)}
         </>
       )}
-      <Text style={t.small}>{loaded.walks.length} short or slow walks are not counted as workouts. They feed steps and recovery.</Text>
+      <Text style={t.small}>{loaded.walks.length} short or slow walks are not counted as workouts. Their steps still count toward a step day (10,000 or more).</Text>
     </Screen>
   );
 }

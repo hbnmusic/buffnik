@@ -69,7 +69,7 @@ test('replay: sessions under the minimum length earn nothing and do not count', 
   assert.equal(s.weeks[0].outcome, 'missed');
 });
 
-test('replay: a missed week takes coins and lets the boss recover', () => {
+test('replay: a missed week lets the boss recover but takes no coins', () => {
   const rides = [act({ id: 'r1', date: '2026-11-03', kind: 'ride', durationMin: 60 }), act({ id: 'r2', date: '2026-11-04', kind: 'ride', durationMin: 60 })];
   const onTarget = replay(inputs({ today: '2026-11-09', activities: rides }));
   assert.equal(onTarget.fiveBoros.hp, 880);
@@ -80,11 +80,11 @@ test('replay: a missed week takes coins and lets the boss recover', () => {
     missed.weeks.map((w) => [w.outcome, w.coinPenalty]),
     [
       ['on_target', 0],
-      ['missed', 250],
+      ['missed', 0],
     ],
   );
   assert.equal(missed.fiveBoros.hp, 980);
-  assert.equal(missed.coins, onTarget.coins - 250);
+  assert.equal(missed.coins, onTarget.coins);
 });
 
 test('replay: purchases spend coins and budget, and pause passes shrink the target', () => {

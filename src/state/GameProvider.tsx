@@ -80,6 +80,7 @@ const AUTO_SYNC_MIN_AGE_MS = 10 * 60_000;
 
 export function GameProvider({ children }: { children: ReactNode }) {
   const storeRef = useRef<Store | null>(null);
+  const syncRunning = useRef(false);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
@@ -104,13 +105,15 @@ export function GameProvider({ children }: { children: ReactNode }) {
   const sync = useCallback(
     async (askPermission = true) => {
       const store = storeRef.current;
-      if (!store) return;
+      if (!store || syncRunning.current) return;
+      syncRunning.current = true;
       setSyncing(true);
       try {
         const { outcome, loaded: l } = await runSyncCycle(store, askPermission);
         setSyncMessage(outcome.message);
         setLoaded(l);
       } finally {
+        syncRunning.current = false;
         setSyncing(false);
       }
     },

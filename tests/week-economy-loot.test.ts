@@ -58,24 +58,18 @@ test('week: a missed week uses a freeze if one is banked', () => {
   assert.equal(r.bossHealFraction, 0);
 });
 
-test('week: a missed week without a freeze decays untrained stats, deducts coins and heals bosses', () => {
+test('week: a missed week without a freeze resets the streak, decays untrained stats and heals bosses, but takes no coins', () => {
   const s = stateWith({ coins: 400, weeksOnTargetStreak: 3 });
   const r = settleWeek(s, { ...week({ creditedWorkouts: 1 }), trainedStats: ['STR', 'VIT'] });
   assert.equal(r.outcome, 'missed');
-  assert.equal(r.coinPenalty, 250);
-  assert.equal(r.state.coins, 150);
+  assert.equal(r.coinPenalty, 0);
+  assert.equal(r.state.coins, 400);
   assert.equal(r.state.weeksOnTargetStreak, 0);
   assert.equal(r.bossHealFraction, 0.1);
   assert.deepEqual(r.decayed.sort(), ['AGI', 'END']);
   assert.equal(r.state.stats.END, 9.5);
   assert.equal(r.state.stats.STR, 10);
   assert.equal(r.state.stats.PHY, 10);
-});
-
-test('week: the coin penalty never takes the balance below zero', () => {
-  const r = settleWeek(stateWith({ coins: 100 }), { ...week({ creditedWorkouts: 0 }), trainedStats: [] });
-  assert.equal(r.coinPenalty, 100);
-  assert.equal(r.state.coins, 0);
 });
 
 test('week: a pause shrinks the target; a full-week pause changes nothing', () => {

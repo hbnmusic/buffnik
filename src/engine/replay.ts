@@ -20,7 +20,7 @@ import {
   type DescentState,
   type FiveBorosState,
 } from './bosses';
-import { applyRecoveryDay, applyWorkout, buildTier, computePhy, initialStats } from './stats';
+import { applyRecoveryDay, applyWorkout, bodyValues, buildTier, computePhy, initialStats } from './stats';
 import type { ActivityEvent, ActivityKind, BodyCompReading, DailyRecovery, StatKey, Stats, XpBreakdown } from './types';
 import { initialWeekState, requiredWorkouts, settleWeek, type WeekOutcome, type WeekState } from './week';
 import { addXp, coinsForXp, EMPTY_XP, isCredited, levelFromXp, scoreRecoveryDay, scoreWorkout, type LevelInfo } from './xp';
@@ -143,7 +143,7 @@ export function replay(inputs: GameInputs): GameState {
     return n;
   };
 
-  const bodyBaseline = body[0];
+  const bodyBaseline = bodyValues(body, 'first');
   const firstSettledWeek = weekStart(startDate) === startDate ? startDate : addDays(weekStart(startDate), 7);
 
   let week: WeekState = initialWeekState(initialStats());
@@ -266,7 +266,7 @@ export function replay(inputs: GameInputs): GameState {
           }
         }
       }
-      const latest = body.filter((b) => b.date <= d).slice(-1)[0];
+      const latest = bodyValues(body.filter((b) => b.date <= d), 'latest');
       week = { ...week, stats: { ...week.stats, PHY: computePhy(bodyBaseline, latest) } };
     }
 

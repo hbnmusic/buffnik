@@ -1,4 +1,5 @@
 import { router, Stack } from 'expo-router';
+import { useKeepAwake } from 'expo-keep-awake';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Alert, Keyboard, KeyboardAvoidingView, Modal, Pressable, ScrollView, Text, TextInput, View, type HostInstance } from 'react-native';
@@ -17,7 +18,6 @@ import {
   leaveSuperset,
   makeSuperset,
   moveExercise,
-  placeholderFor,
   previousValues,
   removeExercise,
   removeSet,
@@ -31,11 +31,14 @@ import {
   setTag,
   skipRest,
   startRest,
+  suggestionFor,
+  forgottenEnd,
   toggleSet,
   updateRoutineFromWorkout,
   updateSet,
   warmupSets,
   type ActiveWorkout,
+  type PreviousSet,
   type LogExercise,
   type SetValues,
 } from '@/data/workoutLog';
@@ -191,7 +194,7 @@ function SetRow({
   w: ActiveWorkout;
   i: number;
   s: number;
-  previous: SetValues[];
+  previous: PreviousSet[];
   onError: (msg: string | null) => void;
   onMenu: (m: OpenMenu) => void;
   showRest: boolean;
@@ -200,9 +203,7 @@ function SetRow({
   const labelRef = useRef<HostInstance>(null);
   const e = w.exercises[i];
   const x = e.sets[s];
-  const prev = previous[s];
-  const above = s > 0 ? resolvedValues(e.sets[s - 1], placeholderFor(e.sets[s - 1], previous[s - 1])) : undefined;
-  const ph = placeholderFor(x, prev, x.tag === 'warmup' ? undefined : above);
+  const { prev, placeholder: ph } = suggestionFor(e, s, previous);
   const timed = e.kind === 'duration' || e.kind === 'cardio';
   const firstKey = timed ? 'time' : 'weight';
   const firstValue = timed ? x.time : x.weight;
@@ -297,7 +298,7 @@ function ExerciseBlock({
 }: {
   w: ActiveWorkout;
   i: number;
-  previous: SetValues[];
+  previous: PreviousSet[];
   sticky?: string;
   onError: (msg: string | null) => void;
   onMenu: (m: OpenMenu) => void;
@@ -325,7 +326,7 @@ function ExerciseBlock({
     if (e.kind !== 'weight') return onError('Warm-up sets are worked out from a working weight, so they are for weighted exercises.');
     const k = e.sets.findIndex((x) => x.tag !== 'warmup');
     if (k === -1) return onError('Add a working set first.');
-    const v = resolvedValues(e.sets[k], placeholderFor(e.sets[k], previous[k]));
+    const v = resolvedValues(e.sets[k], suggestionFor(e, k, previous).placeholder);
     if (!v.weight) return onError(`Enter the working weight for ${e.name} first.`);
     const sets = warmupSets(v.weight, e.name, w.unit, weightStep(e.name, w.unit));
     if (sets.length === 0) return onError('The working weight is too light for warm-up sets.');
@@ -623,10 +624,11 @@ export default function WorkoutScreen() {
   const [targets, setTargets] = useState(false);
   const titleDots = useRef<HostInstance>(null);
   const insets = useSafeAreaInsets();
+  useKeepAwake();
 
   const names = active?.exercises.map((e) => e.name).join('|') ?? '';
   const previous = useMemo(() => {
-    const out: Record<string, SetValues[]> = {};
+    const out: Record<string, PreviousSet[]> = {};
     if (!active || !loaded) return out;
     for (const e of active.exercises) out[e.name] = previousValues(loaded.workouts, e.name, active.unit);
     return out;
@@ -652,12 +654,12 @@ export default function WorkoutScreen() {
     );
   }
 
-  const doFinish = async () => {
+  const doFinish = async (endMs?: number) => {
     setBusy(true);
     setError(null);
     const copy = active;
     try {
-      const s = await finish();
+      const s = await finish(endMs);
       setSummary({ s, w: copy });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -670,6 +672,21 @@ export default function WorkoutScreen() {
     const unticked = active.exercises.reduce((n, e) => n + e.sets.filter((x) => !x.done).length, 0);
     if (doneSetCount(active) === 0) {
       setError('Tick at least one set, or cancel the workout.');
+      return;
+    }
+    const now = Date.now();
+    const ended = forgottenEnd(active, now);
+    if (ended !== null) {
+      const len = (ms: number) => formatTime(Math.round((ms - active.startedMs) / 60_000) * 60);
+      Alert.alert(
+        'When did you finish?',
+        `Your last set was ${formatTime(Math.round((now - ended) / 60_000) * 60)} ago.${unticked > 0 ? ` ${unticked} unticked set${unticked === 1 ? '' : 's'} will not be saved.` : ''}`,
+        [
+          { text: 'Keep going', style: 'cancel' },
+          { text: `Now (${len(now)})`, onPress: () => void doFinish() },
+          { text: `At my last set (${len(ended)})`, onPress: () => void doFinish(ended) },
+        ],
+      );
       return;
     }
     if (unticked === 0) return void doFinish();
@@ -789,7 +806,12 @@ export default function WorkoutScreen() {
         onPick={(def) => {
           const k = picking?.replace;
           if (k !== undefined) update((cur) => replaceExercise(cur, k, def));
-          else update((cur) => addExercise(cur, def, loaded ? previousValues(loaded.workouts, def.name, cur.unit).length : 1));
+          else
+            update((cur) => {
+              const last = loaded ? previousValues(loaded.workouts, def.name, cur.unit) : [];
+              const warm = last.filter((x) => x.warmup).length;
+              return addExercise(cur, def, last.length - warm, undefined, warm);
+            });
         }}
       />
     </KeyboardAvoidingView>

@@ -21,6 +21,16 @@ export function isCredited(event: ActivityEvent): boolean {
   return event.durationMin >= CONFIG.minCreditedMinutes;
 }
 
+/** The highest step tier reached, or null below the first. */
+export function stepTier(steps: number): { steps: number; points: number } | null {
+  return [...CONFIG.stepDays.tiers].reverse().find((t) => steps >= t.steps) ?? null;
+}
+
+/** The next step tier to reach, or null past the last. */
+export function nextStepTier(steps: number): { steps: number; points: number } | null {
+  return CONFIG.stepDays.tiers.find((t) => steps < t.steps) ?? null;
+}
+
 export interface WorkoutContext {
   /** Activity kinds already credited earlier in the same week. */
   kindsEarlierThisWeek: ReadonlySet<ActivityKind>;
@@ -37,7 +47,8 @@ export function scoreWorkout(event: ActivityEvent, ctx: WorkoutContext): XpBreak
   if (!isCredited(event)) return EMPTY;
   const p = CONFIG.points;
 
-  const minutes = Math.min(event.durationMin, p.volumeMinuteCap) * p.volumePerMinute;
+  const tier = event.steps !== undefined ? stepTier(event.steps) : null;
+  const minutes = tier ? tier.points : Math.min(event.durationMin, p.volumeMinuteCap) * p.volumePerMinute;
   const tonnage = event.sets ? (workingTonnageKg(event.sets) / 1000) * p.volumePerTonneLifted : 0;
   const sets = Math.min(hardSetCount(event.sets ?? []), p.hardSetCap) * p.volumePerHardSet;
   const meter = (event.meterLevel ?? 0) >= 5 ? p.meterBonus.blownOut : (event.meterLevel ?? 0) >= 4 ? p.meterBonus.targetHit : 0;

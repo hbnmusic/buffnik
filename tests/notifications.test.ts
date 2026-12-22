@@ -73,12 +73,13 @@ test('events: the first run sets a silent baseline, then new unlocks are announc
   assert.deepEqual(seenFrom(after), seen);
 });
 
-test('events: a missed week is announced with its cost', () => {
+test('events: a missed week is announced, without a coin cost', () => {
   const rides = [{ id: 'r1', kind: 'ride' as const, date: '2026-11-03', durationMin: 60, origins: ['t'] }, { id: 'r2', kind: 'ride' as const, date: '2026-11-04', durationMin: 60, origins: ['t'] }];
   const week2 = replay({ ...baseInputs, today: '2026-11-10', activities: rides });
   const week3 = replay({ ...baseInputs, today: '2026-11-16', activities: rides });
   const { notes } = detectEvents(seenFrom(week2), week3);
   const missed = notes.find((n) => n.title === 'Week missed');
   assert.ok(missed);
-  assert.match(missed!.body, /250 coins/);
+  assert.match(missed!.body, /streak reset/);
+  assert.doesNotMatch(missed!.body, /coins/);
 });

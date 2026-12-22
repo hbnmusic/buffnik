@@ -25,6 +25,8 @@ export interface StrongSession {
   sets: StrengthSet[];
   /** Minutes ahead of UTC where the workout happened, when the export says (newer exports have a Timezone column). */
   utcOffsetMin?: number;
+  /** The export marked the zone "[device]": the phone's zone at export time, not where the workout happened. */
+  zoneGuessed?: boolean;
 }
 
 export function detectDelimiter(headerLine: string): ',' | ';' {
@@ -174,6 +176,7 @@ export function parseStrongCsv(text: string, unit: WeightUnit): ParseResult {
         durationMin: iDur === -1 ? 0 : parseDurationMin(r[iDur] ?? '', durationUnit),
         sets: [],
         ...(offset !== undefined ? { utcOffsetMin: offset } : {}),
+        ...(iTz !== -1 && /\[device\]/i.test(r[iTz] ?? '') ? { zoneGuessed: true } : {}),
       };
       byKey.set(key, session);
     }

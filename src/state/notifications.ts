@@ -147,7 +147,7 @@ export function detectEvents(seen: Seen | null, state: GameState): { notes: Note
     notes.push({ id: `boss-${state.defeats.length}`, title: 'Boss defeated', body: state.defeats[0].boss });
   }
   for (const w of state.weeks.slice(seen.weeks)) {
-    if (w.outcome === 'missed') notes.push({ id: `week-${w.weekStart}`, title: 'Week missed', body: `Only ${w.creditedWorkouts} of ${w.required} workouts. It cost ${w.coinPenalty} coins and the bosses healed.` });
+    if (w.outcome === 'missed') notes.push({ id: `week-${w.weekStart}`, title: 'Week missed', body: `Only ${w.creditedWorkouts} of ${w.required} workouts. ${w.coinPenalty > 0 ? `It cost ${w.coinPenalty} coins, your streak reset` : 'Your streak reset'} and the bosses healed.` });
     else if (w.outcome === 'on_target') notes.push({ id: `week-${w.weekStart}`, title: 'Week on target', body: `${w.creditedWorkouts} workouts. Streak: ${state.streakWeeks} weeks.` });
     else if (w.outcome === 'frozen') notes.push({ id: `week-${w.weekStart}`, title: 'Freeze used', body: 'A streak freeze covered a missed week.' });
   }

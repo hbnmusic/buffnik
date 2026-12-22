@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 
-import { CONFIG } from '@/engine';
+import { CONFIG, nextStepTier, stepTier } from '@/engine';
 import { activeCharacter } from '@/state/characters';
 import { CharacterView } from '@/ui/CharacterView';
 import { wornGear } from '@/ui/gearPlacement';
@@ -33,6 +33,8 @@ export default function Home() {
   const { level, thisWeek } = state;
   const hero = activeCharacter(loaded.characters);
   const heroLook = loaded.lookCatalog.find((l) => l.id === hero.lookId) ?? loaded.lookCatalog[0];
+  const tier = stepTier(loaded.stepsToday ?? 0);
+  const next = nextStepTier(loaded.stepsToday ?? 0);
   const empty = workouts.length === 0 && state.totalXp === 0;
 
   return (
@@ -59,6 +61,14 @@ export default function Home() {
         <Text style={t.small}>
           {state.streakWeeks} week streak · {state.freezes} of {CONFIG.week.maxBankedFreezes} freezes
           {thisWeek.pausedDays > 0 ? ` · ${thisWeek.pausedDays} paused days` : ''}
+        </Text>
+      </Card>
+
+      <Card title="Steps today">
+        <Row left={(loaded.stepsToday ?? 0).toLocaleString()} right={tier ? `${tier.steps / 1000}k day · counts as a workout` : ''} rightColor={C.good} />
+        <Bar value={loaded.stepsToday ?? 0} max={next?.steps ?? Math.max(1, loaded.stepsToday ?? 1)} color={tier ? C.good : C.accent} />
+        <Text style={t.small}>
+          {next ? `${(next.steps - (loaded.stepsToday ?? 0)).toLocaleString()} to ${next.steps / 1000}k${tier ? ' for more coins' : ', which counts as a workout'}.` : 'Top tier reached.'}
         </Text>
       </Card>
 

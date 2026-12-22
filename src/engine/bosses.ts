@@ -25,22 +25,33 @@ export interface BossHit {
   defeated: boolean;
 }
 
+/** Cycling in a workout: all of a ride, or the timed cycling sets inside any other workout (a bike finisher). */
+export function cyclingIn(event: ActivityEvent): { minutes: number; km: number } {
+  if (event.kind === 'ride') return { minutes: event.durationMin, km: event.distanceKm ?? 0 };
+  const sets = (event.sets ?? []).filter((x) => /cycling|bike|spinning/i.test(x.exercise) && x.reps <= 0 && (x.seconds ?? 0) > 0);
+  return {
+    minutes: Math.min(event.durationMin, Math.round(sets.reduce((a, x) => a + (x.seconds ?? 0), 0) / 60)),
+    km: sets.reduce((a, x) => a + (x.distanceKm ?? 0), 0),
+  };
+}
+
 /** Cycling sessions (Equinox classes, indoor and outdoor rides) damage the boss. */
 export function hitFiveBoros(state: FiveBorosState, event: ActivityEvent): { state: FiveBorosState; hit: BossHit } {
   const c = CONFIG.bosses.fiveBoros;
   const none = { state, hit: { damage: 0, milestones: [], defeated: false } };
-  if (state.defeated || event.kind !== 'ride') return none;
+  const { minutes, km } = cyclingIn(event);
+  if (state.defeated || minutes <= 0) return none;
 
-  const miles = (event.distanceKm ?? 0) / KM_PER_MILE;
+  const miles = km / KM_PER_MILE;
 
-  if (event.date === c.eventDate && miles >= c.finishingRideMiles) {
+  if (event.kind === 'ride' && event.date === c.eventDate && miles >= c.finishingRideMiles) {
     return {
       state: { ...state, hp: 0, defeated: true, defeatedOn: event.date },
       hit: { damage: state.hp, milestones: [], defeated: true },
     };
   }
 
-  let damage = event.durationMin * c.hpPerCyclingMinute;
+  let damage = minutes * c.hpPerCyclingMinute;
   const milestones: number[] = [];
   c.milestonesMiles.forEach((m, i) => {
     if (miles >= m && !state.milestonesHitMiles.includes(m)) {

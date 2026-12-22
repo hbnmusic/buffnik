@@ -4,6 +4,7 @@
  */
 import { CONFIG } from '../engine/config';
 import type { ActivityEvent, ActivityKind, BodyCompReading, DailyRecovery, StrengthSet } from '../engine/types';
+import { stepTier } from '../engine/xp';
 import type { StrongSession } from './strongCsv';
 
 export interface RawSession {
@@ -15,6 +16,8 @@ export interface RawSession {
   typeName: string;
   startMs: number;
   endMs: number;
+  /** Local date where the workout happened, fixed when it was recorded so travel never moves it. */
+  date?: string;
   distanceKm?: number;
   /** Logged sets, when the source has them (Strong). */
   sets?: StrengthSet[];
@@ -75,6 +78,44 @@ export const deviceLocalDate: LocalDate = (ms) => {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 };
 
+/** Local calendar date of an instant at a known offset from UTC. */
+export const dateAtOffset = (ms: number, offsetMin: number) => new Date(ms + offsetMin * 60_000).toISOString().slice(0, 10);
+
+let homeFormat: Intl.DateTimeFormat | null | undefined;
+/** Local calendar date at home (CONFIG.homeTimeZone), for workouts whose own zone was never recorded. */
+export const homeLocalDate: LocalDate = (ms) => {
+  if (homeFormat === undefined) {
+    try {
+      homeFormat = new Intl.DateTimeFormat('en-US', { timeZone: CONFIG.homeTimeZone, year: 'numeric', month: '2-digit', day: '2-digit' });
+    } catch {
+      homeFormat = null;
+    }
+  }
+  const m = homeFormat?.format(new Date(ms)).match(/(\d{2})\D(\d{2})\D(\d{4})/);
+  return m ? `${m[3]}-${m[1]}-${m[2]}` : deviceLocalDate(ms);
+};
+
+/**
+ * Days whose steps reach a tier, each as one walking workout. Auto-detected walks that day are part of it (their
+ * steps are the same steps); steps of runs and hand-logged walks, which count on their own, are left out first.
+ */
+export function withStepDays(workouts: ActivityEvent[], recovery: DailyRecovery[], fromDate: string): ActivityEvent[] {
+  const c = CONFIG.stepDays;
+  const days: ActivityEvent[] = [];
+  for (const r of recovery) {
+    if (r.steps === undefined || r.date < fromDate) continue;
+    const elsewhere = workouts
+      .filter((w) => w.date === r.date && (w.kind === 'run' || (w.kind === 'walk' && w.manual)))
+      .reduce((a, w) => a + w.durationMin * (w.kind === 'run' ? c.stepsPerRunMinute : c.stepsPerWalkMinute), 0);
+    const steps = r.steps - elsewhere;
+    if (!stepTier(steps)) continue;
+    days.push({ id: `steps:${r.date}`, kind: 'walk', date: r.date, durationMin: Math.round(steps / c.stepsPerWalkMinute), steps, origins: [] });
+  }
+  if (days.length === 0) return workouts;
+  const covered = new Set(days.map((d) => d.date));
+  return [...workouts.filter((w) => !(w.kind === 'walk' && !w.manual && covered.has(w.date))), ...days].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+}
+
 export function kindFromTypeName(typeName: string): ActivityKind {
   const n = typeName.toLowerCase().replace(/_/g, ' ');
   if (n.startsWith('swimming')) return 'swim';
@@ -88,6 +129,7 @@ export function kindFromTypeName(typeName: string): ActivityKind {
 
 interface Working {
   id: string;
+  date?: string;
   kind: ActivityKind;
   startMs: number;
   endMs: number;
@@ -197,6 +239,7 @@ export function buildActivityEvents(raw: RawSession[], localDate: LocalDate = de
       kind: kindFromTypeName(r.typeName),
       startMs: r.startMs,
       endMs: r.endMs,
+      date: r.date,
       distanceKm: r.distanceKm,
       sets: r.sets,
       manual: r.manual,
@@ -220,7 +263,7 @@ export function buildActivityEvents(raw: RawSession[], localDate: LocalDate = de
     return {
       id: w.id,
       kind: w.kind,
-      date: localDate(w.startMs),
+      date: w.date ?? localDate(w.startMs),
       durationMin,
       ...(w.distanceKm !== undefined ? { distanceKm: Math.round(w.distanceKm * 100) / 100 } : {}),
       ...(w.sets ? { sets: w.sets } : {}),
@@ -245,6 +288,8 @@ export function buildActivityEvents(raw: RawSession[], localDate: LocalDate = de
 export interface RawSleep {
   startMs: number;
   endMs: number;
+  /** Local date you woke up, when the record says its zone. */
+  date?: string;
   stages?: { startMs: number; endMs: number; stage: number }[];
 }
 
@@ -259,7 +304,7 @@ export function sleepMinutes(s: RawSleep): number {
 
 export interface RecoveryInput {
   sleep: RawSleep[];
-  hrv: { timeMs: number; rmssdMs: number }[];
+  hrv: { timeMs: number; rmssdMs: number; date?: string }[];
   steps: { date: string; count: number }[];
 }
 
@@ -272,12 +317,12 @@ export function buildDailyRecovery(input: RecoveryInput, localDate: LocalDate = 
     return r;
   };
   for (const s of input.sleep) {
-    const r = row(localDate(s.endMs));
+    const r = row(s.date ?? localDate(s.endMs));
     r.sleepMin = (r.sleepMin ?? 0) + sleepMinutes(s);
   }
   const hrvByDate = new Map<string, number[]>();
   for (const h of input.hrv) {
-    const d = localDate(h.timeMs);
+    const d = h.date ?? localDate(h.timeMs);
     hrvByDate.set(d, [...(hrvByDate.get(d) ?? []), h.rmssdMs]);
   }
   for (const [d, values] of hrvByDate) row(d).hrvMs = Math.round(values.reduce((a, b) => a + b, 0) / values.length);
@@ -286,18 +331,18 @@ export function buildDailyRecovery(input: RecoveryInput, localDate: LocalDate = 
 }
 
 export interface BodyInput {
-  weights: { timeMs: number; kg: number }[];
-  bodyFat: { timeMs: number; pct: number }[];
-  leanMass: { timeMs: number; kg: number }[];
-  boneMass?: { timeMs: number; kg: number }[];
+  weights: { timeMs: number; kg: number; date?: string }[];
+  bodyFat: { timeMs: number; pct: number; date?: string }[];
+  leanMass: { timeMs: number; kg: number; date?: string }[];
+  boneMass?: { timeMs: number; kg: number; date?: string }[];
 }
 
 /** One reading per local date: the last weigh-in of the day, with that day's body fat and lean mass. */
 export function buildBodyComp(input: BodyInput, localDate: LocalDate = deviceLocalDate): BodyCompReading[] {
-  const lastPerDate = <T extends { timeMs: number }>(items: T[]) => {
+  const lastPerDate = <T extends { timeMs: number; date?: string }>(items: T[]) => {
     const m = new Map<string, T>();
     for (const it of items) {
-      const d = localDate(it.timeMs);
+      const d = it.date ?? localDate(it.timeMs);
       const cur = m.get(d);
       if (!cur || it.timeMs > cur.timeMs) m.set(d, it);
     }
@@ -372,6 +417,8 @@ export function strongToRaw(s: StrongSession): RawSession | null {
     typeName: 'STRENGTH_TRAINING',
     startMs,
     endMs: startMs + minutes * MIN_MS,
+    // Strong stamps workouts of unknown zone with the phone's zone at export time: that date is not trusted.
+    ...(s.zoneGuessed ? {} : { date: s.date }),
     sets: s.sets,
     ...(estimated ? { estimated: true } : {}),
   };

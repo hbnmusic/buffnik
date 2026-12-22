@@ -62,7 +62,7 @@ export function applyRecoveryDay(stats: Stats, day: DailyRecovery, baselineSleep
  * PHY is derived from body composition relative to the starting baseline,
  * using smoothed values, so it moves with real trends rather than single readings.
  */
-export function computePhy(baseline: BodyCompReading | undefined, current: Partial<BodyCompReading> | undefined): number {
+export function computePhy(baseline: Partial<BodyCompReading> | undefined, current: Partial<BodyCompReading> | undefined): number {
   const c = CONFIG.stats;
   if (!baseline || !current) return c.start;
   let phy = c.start;
@@ -73,6 +73,14 @@ export function computePhy(baseline: BodyCompReading | undefined, current: Parti
     phy += (current.leanMassKg - baseline.leanMassKg) * c.phyPerKgLeanGained;
   }
   return clampStat(phy);
+}
+
+/** The first or latest value of each body measure: a weigh-in without body fat must not hide the ones that have it. */
+export function bodyValues(readings: BodyCompReading[], which: 'first' | 'latest'): Partial<BodyCompReading> {
+  const list = which === 'first' ? readings : [...readings].reverse();
+  const bodyFatPct = list.find((r) => r.bodyFatPct !== undefined)?.bodyFatPct;
+  const leanMassKg = list.find((r) => r.leanMassKg !== undefined)?.leanMassKg;
+  return { ...(bodyFatPct !== undefined ? { bodyFatPct } : {}), ...(leanMassKg !== undefined ? { leanMassKg } : {}) };
 }
 
 /** Multiply the given stats by (1 - fraction). PHY is derived from data and never decays here. */

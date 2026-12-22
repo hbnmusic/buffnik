@@ -27,6 +27,8 @@ export interface ActivityEvent {
   zone3PlusMin?: number;
   rpe?: number;
   sets?: StrengthSet[];
+  /** A step day: the day's steps, when they reached a tier. */
+  steps?: number;
   /** Workout meter level reached (0–5), saved when the workout was finished or imported. */
   meterLevel?: number;
   manual?: boolean;
