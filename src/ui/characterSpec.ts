@@ -31,6 +31,8 @@ export interface FigureParams {
   look: FigureLook;
   /** Background tint, usually from the look's rarity. */
   background?: string;
+  /** Only the figure: no background, glow or ground shadow. */
+  bare?: boolean;
 }
 
 export const HAIR_STYLES = ['Spiky', 'Bob', 'Long', 'Ponytail'] as const;
@@ -44,6 +46,9 @@ export const RARITY_BACKGROUND: Record<string, string> = {
   epic: '#3A1F4A',
   legendary: '#4A3A1F',
 };
+
+/** The brighter rarity colour, for names, borders and glows. */
+export const RARITY_COLOR: Record<string, string> = { common: '#A9A3C7', rare: '#6EA8FF', epic: '#C58BFF', legendary: '#FFD166' };
 
 /** Darken (factor < 1) or lighten (factor > 1) a #RRGGBB colour. */
 export function shade(hex: string, factor: number): string {
@@ -89,9 +94,11 @@ export function buildFigure(params: FigureParams): El[] {
   const sleeveEnd = style === 'gi' ? 176 : 196;
 
   const els: El[] = [];
-  els.push(rect(0, 0, 200, 320, params.background ?? '#262140', 16));
-  els.push(circle(100, 150, 96, look.accent, { opacity: 0.1 }));
-  els.push(ellipse(100, 310, 52, 6, '#000000', { opacity: 0.3 }));
+  if (!params.bare) {
+    els.push(rect(0, 0, 200, 320, params.background ?? '#262140', 16));
+    els.push(circle(100, 150, 96, look.accent, { opacity: 0.1 }));
+    els.push(ellipse(100, 310, 52, 6, '#000000', { opacity: 0.3 }));
+  }
 
   // Behind the body.
   if (look.accessory === 'cape') {

@@ -1,5 +1,6 @@
 /** Character slots: each has its own look and appearance. Stored as one JSON document. */
-import type { GearSlot } from '../engine/wardrobe';
+import { ZONES, type Zone } from '../data/sheet/figure';
+import { isMixable, pieceId, type GearSlot, type Look } from '../engine/wardrobe';
 import type { GearFit } from '../ui/gearPlacement';
 import type { Store } from './store';
 
@@ -14,6 +15,8 @@ export interface Character {
   eyeColor: string;
   /** Equipped look id (starter look ids, or 'packId:lookId' for art packs). */
   lookId: string;
+  /** Zones worn from another outfit of the same art pack (outfit look ids). */
+  mix?: Partial<Record<Zone, string>>;
   /** Gear item worn in each slot (catalog ids). */
   gear?: Partial<Record<GearSlot, string>>;
   /** How each worn item is placed on this character, by item id. */
@@ -39,7 +42,7 @@ export const activeCharacter = (book: CharacterBook): Character => book.slots.fi
 export function addCharacter(book: CharacterBook, name: string, id: string): CharacterBook {
   if (book.slots.length >= MAX_CHARACTERS) throw new Error(`You can have up to ${MAX_CHARACTERS} characters.`);
   const base = activeCharacter(book);
-  const c: Character = { ...base, id, name: name.trim() || `Hero ${book.slots.length + 1}`, gear: {}, fit: {} };
+  const c: Character = { ...base, id, mix: {}, name: name.trim() || `Hero ${book.slots.length + 1}`, gear: {}, fit: {} };
   return { slots: [...book.slots, c], activeId: c.id };
 }
 
@@ -62,12 +65,50 @@ export function repairLooks(book: CharacterBook, ownedIds: string[]): CharacterB
     ...book,
     slots: book.slots.map((c) => {
       const lookId = ownedIds.includes(c.lookId) ? c.lookId : fallback;
+      const mixed = Object.entries(c.mix ?? {}) as [Zone, string][];
+      const keepMix = lookId === c.lookId ? mixed.filter(([zone, outfit]) => ownedIds.includes(pieceId(outfit, zone))) : [];
       const worn = Object.entries(c.gear ?? {}) as [GearSlot, string][];
       const keep = worn.filter(([, id]) => ownedIds.includes(id));
-      if (lookId === c.lookId && keep.length === worn.length) return c;
-      return { ...c, lookId, gear: Object.fromEntries(keep) };
+      if (lookId === c.lookId && keep.length === worn.length && keepMix.length === mixed.length) return c;
+      return { ...c, lookId, mix: Object.fromEntries(keepMix), gear: Object.fromEntries(keep) };
     }),
   };
+}
+
+export type WornZones = Record<Zone, Look>;
+
+/** The outfit each zone comes from, or null when the look is a drawn one or a picture that cannot be mixed. */
+export function wornZones(c: Pick<Character, 'lookId' | 'mix'>, catalog: Look[]): WornZones | null {
+  const base = catalog.find((l) => l.id === c.lookId);
+  if (!base || !isMixable(base)) return null;
+  const from = (zone: Zone): Look => {
+    const o = c.mix?.[zone] ? catalog.find((l) => l.id === c.mix![zone]) : undefined;
+    return o && isMixable(o) && o.pack!.packId === base.pack!.packId ? o : base;
+  };
+  return { head: from('head'), top: from('top'), legs: from('legs') };
+}
+
+/** Wear a whole outfit. */
+export const wearOutfit = (book: CharacterBook, id: string, lookId: string): CharacterBook => updateCharacter(book, id, { lookId, mix: {} });
+
+/** Wear one zone of an outfit, keeping the other two. Coming from another pack, the rest is that pack's base character. */
+export function wearPiece(book: CharacterBook, id: string, zone: Zone, outfitId: string, catalog: Look[]): CharacterBook {
+  const c = book.slots.find((s) => s.id === id);
+  const outfit = catalog.find((l) => l.id === outfitId);
+  if (!c || !outfit || !isMixable(outfit)) return book;
+  const packId = outfit.pack!.packId;
+  let zones = wornZones(c, catalog);
+  let lookId = c.lookId;
+  if (!zones || zones.head.pack!.packId !== packId) {
+    const base = catalog.find((l) => isMixable(l) && l.starter && l.pack!.packId === packId);
+    if (!base) return wearOutfit(book, id, outfitId);
+    lookId = base.id;
+    zones = { head: base, top: base, legs: base };
+  }
+  const next = { ...zones, [zone]: outfit };
+  if (next.head.id === next.top.id && next.top.id === next.legs.id) return wearOutfit(book, id, next.head.id);
+  const mix = Object.fromEntries(ZONES.filter((z) => next[z].id !== lookId).map((z) => [z, next[z].id]));
+  return updateCharacter(book, id, { lookId, mix });
 }
 
 /** Wear a gear item in its slot, or take the slot's item off with `null`. */
@@ -82,6 +123,22 @@ export function equipGear(book: CharacterBook, id: string, slot: GearSlot, itemI
       return { ...c, gear };
     }),
   };
+}
+
+/** Wear any look: a whole outfit, one piece of an outfit, or a gear item. */
+export function wearLook(book: CharacterBook, id: string, look: Look, catalog: Look[]): CharacterBook {
+  if (look.slot) return equipGear(book, id, look.slot, look.id);
+  if (look.piece) return wearPiece(book, id, look.piece.zone, look.piece.outfitId, catalog);
+  return wearOutfit(book, id, look.id);
+}
+
+/** Whether the character is wearing this look right now. */
+export function isWearing(c: Character, look: Look, catalog: Look[]): boolean {
+  if (look.slot) return c.gear?.[look.slot] === look.id;
+  const zones = wornZones(c, catalog);
+  if (!zones) return c.lookId === look.id;
+  if (look.piece) return zones[look.piece.zone].id === look.piece.outfitId;
+  return ZONES.every((z) => zones[z].id === look.id);
 }
 
 export async function loadBook(store: Store): Promise<CharacterBook> {

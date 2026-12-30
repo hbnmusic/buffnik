@@ -140,6 +140,84 @@ tap_desc "Workout meter"; sleep 2
 texts meter-after-fill
 link "buffnik://ai-import"
 texts ai-import
+echo "=== hero tab, drawn character ==="
+link "buffnik://character"
+texts hero-drawn
+link "buffnik://heroes"
+texts heroes
+echo "=== share a sheet into the app and import it (synthetic shapes, no real art) ==="
+sql() { adb shell "sqlite3 $DB \"$1\""; }
+adb push tests/fixtures/sheet-aa.png /sdcard/Pictures/sheet-aa.png >/dev/null
+adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/sheet-aa.png >/dev/null; sleep 4
+IMG=$(adb shell content query --uri content://media/external/images/media --projection _id:_display_name | grep sheet-aa | sed -E 's/.*_id=([0-9]+).*/\1/' | tail -1)
+echo "media id: $IMG"
+adb shell am start -a android.intent.action.SEND -t image/png --eu android.intent.extra.STREAM "content://media/external/images/media/$IMG" --grant-read-uri-permission -n com.buffnik.app/.MainActivity >/dev/null; sleep 8
+texts import-shared
+adb shell input swipe 160 520 160 300 300; sleep 2
+tap_edit 0 && adb shell input text Test && sleep 1
+adb shell input keyevent 4; sleep 1
+for _ in 1 2 3; do ui; grep -q 'text="Cut the sheet"' ui.xml && break; adb shell input swipe 160 520 160 200 300; sleep 1; done
+T0=$(date +%s); tap_text "Cut the sheet"
+for _ in $(seq 1 40); do ui; grep -q 'pieces found' ui.xml && break; sleep 1; done
+echo "cut took about $(( $(date +%s) - T0 )) s including screen reads"
+scroll_down
+texts import-preview
+T0=$(date +%s); tap_text "Import [0-9]* pieces"
+for _ in $(seq 1 40); do ui; grep -q -i 'text="see it"' ui.xml && break; sleep 1; done
+echo "import took about $(( $(date +%s) - T0 )) s including screen reads"
+texts imported
+tap_text "SEE IT" || tap_text "See it"; sleep 5
+texts hero-art
+echo "=== give the test player some things, and make the pack look like one from an older version ==="
+adb root >/dev/null; sleep 5
+DB=/data/data/com.buffnik.app/files/SQLite/buffnik.db
+OWNER=$(adb shell stat -c %u:%g /data/data/com.buffnik.app/files)
+adb shell am force-stop com.buffnik.app; sleep 2
+n=0
+for LOOK in "test:outfit-1-1-outfit-1#top" "test:outfit-1-2-outfit-2#legs" "test:outfit-1-2-outfit-2#head" "test:i1-01-item-1" "test:i1-02-item-2"; do
+  n=$((n+1))
+  sql "INSERT INTO purchases VALUES ('walk-$n','$(date +%F)','{\\\"id\\\":\\\"walk-$n\\\",\\\"date\\\":\\\"$(date +%F)\\\",\\\"itemId\\\":\\\"look:$LOOK\\\",\\\"name\\\":\\\"x\\\",\\\"kind\\\":\\\"cosmetic\\\",\\\"coinCost\\\":0,\\\"usdFromMonth\\\":0,\\\"usdFromVault\\\":0}');"
+done
+sql "UPDATE meta SET value=json_remove(value,'\\\$[0].art') WHERE key='packs';"
+adb push tests/fixtures/old-cut.png /data/data/com.buffnik.app/files/packs/test/s1/outfit-3.png >/dev/null
+adb shell chown -R "$OWNER" /data/data/com.buffnik.app/files; adb shell restorecon -R /data/data/com.buffnik.app/files
+T0=$(date +%s); link "buffnik://character"
+texts hero-sharpening
+for _ in $(seq 1 60); do ui; grep -q 'Sharpening' ui.xml || break; sleep 1; done
+echo "sharpening took about $(( $(date +%s) - T0 )) s including screen reads"
+sql "SELECT key, length(value), json_extract(value,'\\\$[0].art'), json_extract(value,'\\\$[0].looks[3].image') FROM meta WHERE key='packs';"
+adb shell ls /data/data/com.buffnik.app/files/packs/test/s1 | tr '\n' ' '; echo
+texts hero-sharpened
+tap_desc "Top slot"; sleep 1
+tap_desc "Outfit 1 · Top"; sleep 2
+texts hero-top
+tap_desc "Legs slot"; sleep 1
+tap_desc "Outfit 2 · Legs"; sleep 2
+texts hero-mixed
+tap_desc "Head slot"; sleep 1
+tap_desc "Outfit 3 · Head"; sleep 2
+texts hero-tryon
+tap_desc "Stop trying it on"; sleep 1
+tap_desc "Extra slot"; sleep 1
+tap_desc "Item 1"; sleep 2
+texts hero-gear
+tap_text "Adjust"; sleep 2
+texts hero-adjust
+adb shell input swipe 95 150 215 230 600; sleep 2
+adb exec-out screencap -p > shots/hero-dragged.png
+tap_text "Bigger"; tap_text "Turn right"; tap_text "Flip"; tap_text "Move behind"; sleep 2
+texts hero-adjusted
+tap_text "Done"; sleep 2
+link "buffnik://"
+texts home-hero
+link "buffnik://shop"
+adb shell input swipe 160 520 160 120 250; sleep 1; scroll_down
+texts shop-bottom
+link "buffnik://import-sheet"
+tap_text "One figure"; sleep 2
+texts import-figure
+tap_text "Sharper picture"; sleep 2
+texts import-sharper
 echo "=== app still running? ==="
 adb shell pidof com.buffnik.app || echo "NOT RUNNING"
 adb logcat -d > emulator-logcat-flow.txt

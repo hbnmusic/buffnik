@@ -43,7 +43,7 @@ test('plan: a sheet becomes a valid pack with a starter base character, outfits 
   const { manifest, files, added } = r.plan;
   assert.deepEqual(added, { character: true, outfits: 4, items: 18 });
   assert.equal(validateManifest(manifest).ok, true);
-  assert.equal(files.length, 23);
+  assert.equal(files.length, 23 + 5 * 2, 'each of the five figures also gets a head and a top picture');
   const base = manifest.looks.find((l) => l.starter)!;
   assert.equal(base.name, 'Test Hero');
   assert.equal(r.plan.baseLookId, base.id);
@@ -54,7 +54,8 @@ test('plan: a sheet becomes a valid pack with a starter base character, outfits 
   const unnamed = manifest.looks.find((l) => l.name === 'Item 9')!; // beyond the pasted list
   assert.equal(unnamed.slot, 'accessory');
   assert.ok(['common', 'rare', 'epic', 'legendary'].includes(unnamed.rarity));
-  assert.deepEqual(files.map((f) => f.path).sort(), manifest.looks.map((l) => l.image).sort());
+  const used = manifest.looks.flatMap((l) => [l.image, ...(l.figure ? [l.figure.head, l.figure.top] : [])]);
+  assert.deepEqual(files.map((f) => f.path).sort(), used.sort());
   assert.ok(files.every((f) => f.bytes[0] === 0x89)); // PNG
 });
 

@@ -1,5 +1,5 @@
 /** The look catalog (drawn starters plus imported art packs) and what the player owns. */
-import { STARTER_LOOKS, itemCoinPrice, lookCoinPrice, ownedLookIds, resolveLooks, type Look, type LookEvent } from '../engine';
+import { STARTER_LOOKS, outfitPieces, itemCoinPrice, lookCoinPrice, ownedLookIds, resolveLooks, type Look, type LookEvent } from '../engine';
 import type { Purchase } from '../engine';
 import type { PackManifest } from '../data/packs';
 import type { Store } from './store';
@@ -46,10 +46,10 @@ export function buildCatalog(packs: PackManifest[]): Look[] {
       accessory: 'none' as const,
       ...(l.slot ? { slot: l.slot } : {}),
       ...(l.starter ? { starter: true } : {}),
-      pack: { packId: p.id, image: l.image, ...(l.tiers ? { tiers: l.tiers } : {}) },
+      pack: { packId: p.id, image: l.image, ...(l.tiers ? { tiers: l.tiers } : {}), ...(l.figure ? { figure: l.figure } : {}) },
     })),
   );
-  return [...STARTER_LOOKS, ...fromPacks];
+  return [...STARTER_LOOKS, ...fromPacks, ...outfitPieces(fromPacks)];
 }
 
 export function lookEvents(drops: { date: string; rarity: LookEvent['rarity']; eventId: string }[], purchases: Purchase[]): LookEvent[] {

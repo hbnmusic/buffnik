@@ -1,5 +1,17 @@
 # Changelog
 
+## Build 24
+- **Mix and match clothes.** Every outfit from your own art is now three pieces: head, top and legs. Buy or find each one, and wear any three together. Owning all three completes the outfit, which you can then put on with one tap. Outfits you already bought keep all their pieces.
+  - A piece costs 70 / 200 / 500 / 1,350 coins (common / rare / epic / legendary), about a third of what the outfit cost whole.
+  - Loot now comes from your own art first, and from the drawn looks once nothing of that rarity is left.
+- **New Hero screen.** The character stands large on a lit stage that takes the colour of the rarest piece worn, breathes gently, and flashes when you change something. Slot tiles on both sides show what is worn. The wardrobe sits right below, so you see each change as you make it.
+- **Try before you buy.** Tap anything you do not own to see it on your character, with its price. Unfinished outfits show the missing pieces as silhouettes.
+- **Place gear with your fingers.** Drag to move, two fingers to resize and turn, plus Flip and Move behind. Weapons, back items and accessories are drawn on the character; hats, gloves and boots are worn but not drawn unless you press Show (or had already placed them).
+- **Sharper art.** The background colour is now taken out of every edge pixel instead of leaving a pink rim, glows and holes in items are kept, and sheets are no longer shrunk on import. Art you already imported is cleaned up once, the first time this version opens.
+- **Import one large figure:** a new character, a new outfit, or a sharper picture of an outfit you have. A sheet can also be imported again to replace its pictures, keeping everything you own.
+- **Prompts for Gemini are in the app** (Hero, Characters): one large figure, a new hero from scratch, a whole sheet, and names for a sheet.
+- Character slots, names, looks of the drawn figure and art packs moved to Characters, at the top right of Hero. The Shop shows a wardrobe strip that opens on the Hero screen.
+
 ## Build 23
 - **Step days count as workouts.** Reaching 10,000 steps in a day counts as one workout toward the week. 10k / 15k / 20k / 25k / 30k pay about 120 / 190 / 275 / 360 / 445 coins (the highest tier reached that day). Days since the game started count too. Auto-detected walks that day are part of it; steps from runs and hand-logged walks are left out, since those already count. Home shows today's steps and the next tier.
 - **A missed week no longer costs coins.** It still resets the streak, heals the bosses and lowers untrained stats.

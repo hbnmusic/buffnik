@@ -5,9 +5,10 @@ import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { decodePng, encodePng, type Rgba } from './sheet/png';
 import type { Piece } from './sheet/slicer';
 
-const MAX_SIDE = 2048;
+/** Larger than what Gemini makes, so its pictures come through at full size. */
+const MAX_SIDE = 3200;
 
-/** Any image the phone can open (PNG, JPEG, WebP, HEIC) as RGBA pixels, scaled down to at most 2048 px. */
+/** Any image the phone can open (PNG, JPEG, WebP, HEIC) as RGBA pixels, scaled down only if huge. */
 export async function loadSheetImage(uri: string): Promise<Rgba> {
   const source = uri.startsWith('/') ? `file://${uri}` : uri;
   const ref = await ImageManipulator.manipulate(source, { maxWidth: MAX_SIDE, maxHeight: MAX_SIDE }).renderAsync();

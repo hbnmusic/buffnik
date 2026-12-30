@@ -10,7 +10,8 @@ import { buy, buyLook, importStrong, loadGame, logWeight, logWorkout, saveCharac
 import type { ExerciseDef } from '../data/exercises';
 import type { Routine } from '../data/workoutLog';
 import type { TrainingPlan } from '../data/training';
-import { installPackFromZip, deletePackFiles, writePackFiles } from '../data/packFiles';
+import { installPackFromZip, deletePackFiles, deletePackPaths, readPackFile, writePackFiles } from '../data/packFiles';
+import { polishPacks, type PolishProgress } from './polishPacks';
 import type { SheetPlan } from '../data/sheet/plan';
 import { addPack, removePack } from './looks';
 import type { CharacterBook } from './characters';
@@ -40,7 +41,9 @@ interface GameContextValue {
   importPack: (zipUri: string) => Promise<string>;
   deletePack: (packId: string) => Promise<void>;
   /** Write a planned sheet pack to the phone and put its base character in a slot. */
-  importSheet: (plan: SheetPlan, replaceFiles: boolean) => Promise<void>;
+  importSheet: (plan: SheetPlan) => Promise<void>;
+  /** Set while pictures imported by an older version are being cleaned up. */
+  polishing: PolishProgress | null;
   /** An image shared into the app (for example from Gemini), waiting for the sheet import screen. */
   pendingImage: string | null;
   setPendingImage: (uri: string | null) => void;
@@ -88,6 +91,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
   const [pendingShare, setPendingShare] = useState<string | null>(null);
   const [pendingAi, setPendingAi] = useState<string | null>(null);
   const [pendingImage, setPendingImage] = useState<string | null>(null);
+  const [polishing, setPolishing] = useState<PolishProgress | null>(null);
+  const polishRunning = useRef(false);
 
   const refresh = useCallback(async () => {
     if (!storeRef.current) return;
@@ -100,6 +105,23 @@ export function GameProvider({ children }: { children: ReactNode }) {
   const refreshQuietly = useCallback(async () => {
     const l = await refresh();
     if (l && storeRef.current) await announceAndSchedule(storeRef.current, l, false);
+  }, [refresh]);
+
+  const polish = useCallback(async () => {
+    const store = storeRef.current;
+    if (!store || polishRunning.current) return;
+    polishRunning.current = true;
+    try {
+      const changed = await polishPacks(
+        store,
+        { read: readPackFile, write: (id, files) => writePackFiles(id, files, false), remove: deletePackPaths, pause: () => new Promise((r) => setTimeout(r, 30)) },
+        setPolishing,
+      );
+      if (changed > 0) await refresh();
+    } finally {
+      polishRunning.current = false;
+      setPolishing(null);
+    }
   }, [refresh]);
 
   const sync = useCallback(
@@ -128,11 +150,12 @@ export function GameProvider({ children }: { children: ReactNode }) {
         await refreshQuietly();
         await sync(false);
         await registerBackgroundSync();
+        await polish().catch(() => undefined); // the old pictures still work
       } catch (e) {
         setError(e instanceof Error ? e.message : String(e));
       }
     })();
-  }, [refreshQuietly, sync]);
+  }, [refreshQuietly, sync, polish]);
 
   // Sync again when the app returns to the foreground, at most every ten minutes.
   useEffect(() => {
@@ -195,14 +218,17 @@ export function GameProvider({ children }: { children: ReactNode }) {
       const manifest = await installPackFromZip(zipUri);
       await withStore((s) => addPack(s, manifest));
       await refresh();
+      polish().catch(() => undefined);
       return manifest.name;
     },
-    importSheet: async (plan, replaceFiles) => {
-      writePackFiles(plan.manifest.id, plan.files, replaceFiles);
+    polishing,
+    importSheet: async (plan) => {
+      writePackFiles(plan.manifest.id, plan.files, false);
       await withStore((s) =>
         adoptSheetPack(s, plan.manifest, plan.baseLookId ? { lookId: plan.baseLookId, name: plan.baseLookName ?? plan.manifest.name } : undefined),
       );
       await refresh();
+      deletePackPaths(plan.manifest.id, plan.obsolete);
     },
     deletePack: async (packId) => {
       await withStore((s) => removePack(s, packId));

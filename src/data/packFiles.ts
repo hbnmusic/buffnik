@@ -23,6 +23,19 @@ export async function installPackFromZip(uri: string): Promise<PackManifest> {
   return plan.manifest;
 }
 
+export async function readPackFile(packId: string, path: string): Promise<Uint8Array> {
+  return new File(new Directory(Paths.document, 'packs', packId), ...path.split('/')).bytes();
+}
+
+/** Remove single files, for example pictures that were replaced. Missing files are fine. */
+export function deletePackPaths(packId: string, paths: string[]): void {
+  const dir = new Directory(Paths.document, 'packs', packId);
+  for (const path of paths) {
+    const file = new File(dir, ...path.split('/'));
+    if (file.exists) file.delete();
+  }
+}
+
 export function deletePackFiles(packId: string): void {
   const dir = new Directory(Paths.document, 'packs', packId);
   if (dir.exists) dir.delete();

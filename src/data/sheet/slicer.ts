@@ -8,8 +8,10 @@
  *     parts of one item that sit close together join, and connected cells form pieces.
  *  3. Tall pieces (close to the tallest in height) are the character and its outfits; the rest are items,
  *     numbered in reading order (rows top to bottom, left to right within a row).
- *  4. Each piece is cut out with a soft edge: background-coloured pixels become transparent.
+ *  4. Each piece is cut out. On a saturated background (the usual case) the whole sheet is keyed first (see matte.ts)
+ *     and steps 2 to 4 work on the result. On a grey one, edges are matched to nearby colours instead (cutOut).
  */
+import { keyFor, matte } from './matte';
 import type { Rgba } from './png';
 
 export interface SliceOptions {
@@ -21,16 +23,22 @@ export interface SliceOptions {
   hasCharacter: boolean;
   /** A piece at least this fraction of the tallest piece's height counts as a character or outfit. */
   characterHeightRatio: number;
-  /** Cut pieces are scaled down to at most this many pixels on the longest side. */
+  /** Cut items are scaled down to at most this many pixels on the longest side. */
   maxPieceSize: number;
+  /** The same for characters and outfits, which are shown much larger. */
+  maxFigureSize: number;
 }
+
+/** Above this alpha a keyed pixel is the piece itself, not its glow. */
+const SOLID_ALPHA = 200;
 
 export const DEFAULT_SLICE: SliceOptions = {
   tolerance: 40,
   mergeGap: 0.008,
   hasCharacter: true,
   characterHeightRatio: 0.6,
-  maxPieceSize: 768,
+  maxPieceSize: 900,
+  maxFigureSize: 1700,
 };
 
 export interface Piece {
@@ -103,11 +111,28 @@ interface Comp {
 /** Foreground pixel test. Pixels that are already transparent in the source are background. */
 const isForeground = (data: Uint8Array, i: number, bg: [number, number, number], tol: number) => data[i + 3] > 127 && dist(data, i, bg) > tol;
 
-export function sliceSheet(img: Rgba, partial: Partial<SliceOptions> = {}): SliceResult {
+/** A sheet with its background found and removed, so several cuts can share the work. */
+export interface Prepared {
+  source: Rgba;
+  background: [number, number, number];
+  flatFraction: number;
+  /** The keyed sheet, or null when the background is too grey to key. */
+  keyed: Rgba | null;
+}
+
+export function prepareSheet(source: Rgba): Prepared {
+  const { color, flatFraction } = estimateBackground(source);
+  const key = keyFor(color);
+  return { source, background: color, flatFraction, keyed: key ? matte(source, key) : null };
+}
+
+export function sliceSheet(sheet: Rgba | Prepared, partial: Partial<SliceOptions> = {}): SliceResult {
   const opt = { ...DEFAULT_SLICE, ...partial };
+  const prep = 'source' in sheet ? sheet : prepareSheet(sheet);
+  const { background: bg, flatFraction, keyed } = prep;
+  const img = keyed ?? prep.source;
   const { width: w, height: h, data } = img;
   const warnings: string[] = [];
-  const { color: bg, flatFraction } = estimateBackground(img);
   if (flatFraction < 0.85) warnings.push('The border of the image is not one flat colour. Pieces may be cut wrongly; regenerate the sheet on a flat solid background.');
   const sat = Math.max(...bg) - Math.min(...bg);
   if (sat < 40) warnings.push('The background is white, black or grey. Items of a similar colour can turn see-through. A saturated flat colour such as magenta works best.');
@@ -126,8 +151,8 @@ export function sliceSheet(img: Rgba, partial: Partial<SliceOptions> = {}): Slic
     const cy = Math.floor(y / cell);
     for (let x = 0; x < w; x++) {
       const i = (y * w + x) * 4;
-      if (data[i + 3] <= 127) continue;
-      const d = dist(data, i, bg);
+      if (data[i + 3] <= (keyed ? 5 : 127)) continue;
+      const d = keyed ? (data[i + 3] > SOLID_ALPHA ? 441 : opt.tolerance + 1) : dist(data, i, bg);
       if (d <= opt.tolerance) continue;
       const c = cy * cw + Math.floor(x / cell);
       if (d > solid) {
@@ -202,6 +227,24 @@ export function sliceSheet(img: Rgba, partial: Partial<SliceOptions> = {}): Slic
     comps.push(c);
   }
 
+  // A keyed sheet has true glows: spread each piece outward through faint cells, so it keeps its whole glow.
+  if (keyed) {
+    let edge: number[] = [];
+    for (let ci = 0; ci < cw * ch; ci++) if (labels[ci] !== -1) edge.push(ci);
+    for (let ring = 0; ring < Math.ceil((w * 0.03) / cell) && edge.length; ring++) {
+      const next: number[] = [];
+      for (const ci of edge) {
+        const cx = ci % cw;
+        for (const ni of [cx > 0 ? ci - 1 : -1, cx < cw - 1 ? ci + 1 : -1, ci - cw, ci + cw]) {
+          if (ni < 0 || ni >= cw * ch || !faint[ni] || labels[ni] !== -1) continue;
+          labels[ni] = labels[ci];
+          next.push(ni);
+        }
+      }
+      edge = next;
+    }
+  }
+
   // Cells with only faint foreground join the piece beside them (one cell out), so soft edges stay with their piece.
   for (let cy = 0; cy < ch; cy++) {
     for (let cx = 0; cx < cw; cx++) {
@@ -227,7 +270,7 @@ export function sliceSheet(img: Rgba, partial: Partial<SliceOptions> = {}): Slic
   for (let y = 0; y < h; y++) {
     const cy = Math.floor(y / cell);
     for (let x = 0; x < w; x++) {
-      if (!isForeground(data, (y * w + x) * 4, bg, opt.tolerance)) continue;
+      if (keyed ? data[(y * w + x) * 4 + 3] <= 5 : !isForeground(data, (y * w + x) * 4, bg, opt.tolerance)) continue;
       const lab = labels[cy * cw + Math.floor(x / cell)];
       if (lab === -1) continue; // faint halo that belongs to no piece
       const c = comps[lab];
@@ -289,7 +332,7 @@ export function sliceSheet(img: Rgba, partial: Partial<SliceOptions> = {}): Slic
   const pieces: Piece[] = [];
   const cut = (c: Comp, kind: Piece['kind'], number: number, outfit: number) => {
     const labels2 = new Set<number>([c.label, ...[...remap.entries()].filter(([from]) => resolve(from) === c.label).map(([from]) => from)]);
-    pieces.push({ kind, number, outfit, box: { x: c.x0, y: c.y0, w: c.x1 - c.x0 + 1, h: c.y1 - c.y0 + 1 }, image: cutOut(img, bg, opt, c, labels, cw, cell, labels2) });
+    pieces.push({ kind, number, outfit, box: { x: c.x0, y: c.y0, w: c.x1 - c.x0 + 1, h: c.y1 - c.y0 + 1 }, image: trim(downscale(keyed ? lift(img, c, labels, cw, cell, labels2) : cutOut(img, bg, opt, c, labels, cw, cell, labels2), kind === 'item' ? opt.maxPieceSize : opt.maxFigureSize)) });
   };
   chars.forEach((c, i) => cut(c, i === 0 ? 'character' : 'outfit', 0, i === 0 ? 0 : i));
   ordered.forEach((c, i) => cut(c, 'item', i + 1, 0));
@@ -431,11 +474,31 @@ function cutOut(img: Rgba, bg: [number, number, number], opt: SliceOptions, c: C
       out[o + 3] = Math.round(a * 255);
     }
   }
-  return trim(downscale({ width: w, height: h, data: out }, opt.maxPieceSize));
+  return { width: w, height: h, data: out };
+}
+
+/** Copy one piece out of a keyed sheet: its own pixels, with whatever belongs to a neighbour left out. */
+function lift(img: Rgba, c: Comp, labels: Int32Array, cw: number, cell: number, mine: Set<number>): Rgba {
+  const w = c.x1 - c.x0 + 1;
+  const h = c.y1 - c.y0 + 1;
+  const out = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    const row = Math.floor((c.y0 + y) / cell) * cw;
+    for (let x = 0; x < w; x++) {
+      if (!mine.has(labels[row + Math.floor((c.x0 + x) / cell)])) continue;
+      const si = ((c.y0 + y) * img.width + c.x0 + x) * 4;
+      const o = (y * w + x) * 4;
+      out[o] = img.data[si];
+      out[o + 1] = img.data[si + 1];
+      out[o + 2] = img.data[si + 2];
+      out[o + 3] = img.data[si + 3];
+    }
+  }
+  return { width: w, height: h, data: out };
 }
 
 /** Remove fully transparent margins, leaving 1 pixel. */
-function trim(img: Rgba): Rgba {
+export function trim(img: Rgba): Rgba {
   let minX = img.width;
   let minY = img.height;
   let maxX = -1;

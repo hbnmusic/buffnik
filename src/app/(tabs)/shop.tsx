@@ -1,18 +1,19 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
 
-import { CONFIG, budgetRemainingUsd, checkRedeem, isDollarBacked, itemCoinPrice, priceInCoins, GEAR_SLOTS, type Look, type ShopItem } from '@/engine';
+import { CONFIG, budgetRemainingUsd, checkRedeem, isDollarBacked, priceInCoins, type Look, type ShopItem } from '@/engine';
 import { activeCharacter } from '@/state/characters';
 import { useGame } from '@/state/GameProvider';
-import { CharacterView, ItemIcon } from '@/ui/CharacterView';
+import { ItemIcon } from '@/ui/CharacterView';
+import { RARITY_COLOR } from '@/ui/characterSpec';
 import { shortDate, usd } from '@/ui/format';
-import { Btn, C, Card, Chip, Row, Screen, t } from '@/ui/theme';
+import { Btn, C, Card, Row, Screen, t } from '@/ui/theme';
+import { collection, offerFor } from '@/ui/wardrobeFilters';
 
 export default function Shop() {
-  const { loaded, purchase, purchaseLook, refreshSteamWishlist } = useGame();
+  const { loaded, purchase, refreshSteamWishlist } = useGame();
   const [steamBusy, setSteamBusy] = useState(false);
-  const [gearFilter, setGearFilter] = useState<'all' | (typeof GEAR_SLOTS)[number]>('all');
   if (!loaded) return <Screen><Text style={t.muted}>Loading…</Text></Screen>;
   const { state, shopItems, steam, lookCatalog, ownedLookIds, characters } = loaded;
 
@@ -20,10 +21,15 @@ export default function Shop() {
   const games = shopItems.filter((i) => i.kind === 'steam');
   const utility = shopItems.filter((i) => !isDollarBacked(i));
   const hero = activeCharacter(characters);
-  const locked = lookCatalog.filter((l) => !ownedLookIds.includes(l.id));
-  const lockedLooks = locked.filter((l) => !l.slot);
-  const lockedGear = locked.filter((l) => l.slot && (gearFilter === 'all' || l.slot === gearFilter));
-  const gearTotal = locked.filter((l) => l.slot).length;
+  const owned = new Set(ownedLookIds);
+  const have = collection(lookCatalog, owned);
+  // Your own art first, then the cheapest things left.
+  const wardrobePicks = lookCatalog
+    .filter((l) => !l.piece && !owned.has(l.id))
+    .map((l) => ({ l, key: (l.pack ? 0 : 1e6) + offerFor(l, lookCatalog, owned)!.price }))
+    .sort((x, y) => x.key - y.key)
+    .slice(0, 12)
+    .map((x) => x.l);
 
   const confirm = (name: string, coinCost: number, dollars: number, buyIt: () => Promise<{ ok: boolean; reason?: string }>) => {
     const cost = [`${coinCost} coins`, dollars > 0 ? `${usd(dollars)} from this month's budget` : null].filter(Boolean).join(' and ');
@@ -53,37 +59,16 @@ export default function Shop() {
     );
   };
 
-  const gearRow = (l: Look) => {
-    const price = itemCoinPrice(l);
+  const wardrobeTile = (l: Look) => {
+    const offer = offerFor(l, lookCatalog, owned)!;
     return (
-      <Card key={l.id}>
-        <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
-          <ItemIcon look={l} size={56} />
-          <View style={{ flex: 1 }}>
-            <Text style={t.body}>{l.name}</Text>
-            <Text style={t.small}>{l.slot} · {l.rarity}</Text>
-          </View>
-          <View style={{ width: 120 }}>
-            <Btn label={`${price} coins`} onPress={() => confirm(l.name, price, 0, () => purchaseLook(l.id))} disabled={state.coins < price} secondary />
-          </View>
-        </View>
-      </Card>
-    );
-  };
-
-  const lookCard = (l: Look) => {
-    const price = itemCoinPrice(l);
-    return (
-      <Card key={l.id}>
-        <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
-          <CharacterView character={hero} look={l} tier={state.buildTier} width={64} />
-          <View style={{ flex: 1, gap: 4 }}>
-            <Text style={t.body}>{l.name}</Text>
-            <Text style={t.small}>{l.rarity}</Text>
-            <Btn label={`Buy · ${price} coins`} onPress={() => confirm(l.name, price, 0, () => purchaseLook(l.id))} disabled={state.coins < price} secondary />
-          </View>
-        </View>
-      </Card>
+      <Pressable key={l.id} accessibilityLabel={`Try on ${l.name}`} onPress={() => router.push({ pathname: '/character', params: { try: l.id } })} style={{ width: 96, gap: 3, alignItems: 'center' }}>
+        <ItemIcon look={l} size={96} character={hero} missing={offer.missing.length < 3 ? offer.missing : []} />
+        <Text style={{ color: RARITY_COLOR[l.rarity], fontSize: 12, fontWeight: '600', textAlign: 'center' }} numberOfLines={1}>{l.name}</Text>
+        <Text style={{ color: offer.price <= state.coins ? C.gold : C.faint, fontSize: 11 }}>
+          {offer.missing.length > 0 && offer.missing.length < 3 ? `${3 - offer.missing.length}/3 · ` : ''}{offer.price.toLocaleString()} coins
+        </Text>
+      </Pressable>
     );
   };
 
@@ -134,22 +119,19 @@ export default function Shop() {
         })}
       </View>
 
-      <Text style={t.h2}>Outfits</Text>
-      <Text style={t.small}>Full looks for your character. They also drop as loot.</Text>
-      <View style={{ gap: 12 }}>{lockedLooks.length === 0 ? <Text style={t.muted}>You own every look.</Text> : lockedLooks.map(lookCard)}</View>
-
-      {gearTotal > 0 && (
-        <>
-          <Text style={t.h2}>Gear</Text>
-          <Text style={t.small}>Items your character wears, from your art packs. {gearTotal} left to unlock.</Text>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-            <Chip label="All" selected={gearFilter === 'all'} onPress={() => setGearFilter('all')} />
-            {GEAR_SLOTS.map((s) => (
-              <Chip key={s} label={s} selected={gearFilter === s} onPress={() => setGearFilter(s)} />
-            ))}
-          </View>
-          <View style={{ gap: 10 }}>{lockedGear.map(gearRow)}</View>
-        </>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+        <Text style={t.h2}>Wardrobe</Text>
+        <Text style={{ color: C.accentSoft, fontWeight: '600' }} onPress={() => router.push('/character')}>See all</Text>
+      </View>
+      <Text style={t.small}>
+        {have.sets.owned} of {have.sets.total} outfits{have.items.total > 0 ? ` · ${have.items.owned} of ${have.items.total} items` : ''}. Tap one to try it on before you buy.
+      </Text>
+      {wardrobePicks.length > 0 ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12 }}>
+          {wardrobePicks.map(wardrobeTile)}
+        </ScrollView>
+      ) : (
+        <Text style={t.muted}>You own everything.</Text>
       )}
 
       <Text style={t.h2}>Utilities</Text>

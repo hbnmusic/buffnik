@@ -10,7 +10,8 @@
  */
 import { unzipSync } from 'fflate';
 
-import { GEAR_SLOTS, type GearSlot } from '../engine/wardrobe';
+import { GEAR_SLOTS, type GearSlot, type PackFigure } from '../engine/wardrobe';
+import { isFigureShape } from './sheet/figure';
 
 export const RARITIES = ['common', 'rare', 'epic', 'legendary'] as const;
 export type PackRarity = (typeof RARITIES)[number];
@@ -26,6 +27,8 @@ export interface PackLook {
   slot?: GearSlot;
   /** Owned from the start (for example the base character of a sheet). */
   starter?: boolean;
+  /** Set on outfits from sheets: measurements and zone pictures for mixing outfits. */
+  figure?: PackFigure;
 }
 
 export interface PackManifest {
@@ -33,7 +36,12 @@ export interface PackManifest {
   id: string;
   name: string;
   looks: PackLook[];
+  /** Which cut-out made the pictures; packs without the current one are polished when the app opens. */
+  art?: number;
 }
+
+/** The current cut-out. */
+export const ART_VERSION = 2;
 
 const MAX_FILE_BYTES = 8 * 1024 * 1024;
 const MAX_TOTAL_BYTES = 120 * 1024 * 1024;
@@ -76,6 +84,10 @@ export function validateManifest(raw: unknown): PackValidation {
       if (o.starter !== undefined && typeof o.starter !== 'boolean') errors.push(`${where}: "starter" must be true or false.`);
       const image = cleanPath(o.image);
       if (!image || !IMAGE_EXT.test(image)) errors.push(`${where}: "image" must be a png, jpg or webp path inside the pack.`);
+      const fig = o.figure as Partial<PackFigure> | undefined;
+      const headPath = cleanPath(fig?.head);
+      const topPath = cleanPath(fig?.top);
+      const figure = fig && isFigureShape(fig.shape) && headPath && topPath ? { shape: fig.shape, head: headPath, top: topPath } : undefined;
       const tiers: Record<string, string> = {};
       if (o.tiers !== undefined) {
         if (typeof o.tiers !== 'object' || o.tiers === null) errors.push(`${where}: "tiers" must be an object.`);
@@ -96,12 +108,13 @@ export function validateManifest(raw: unknown): PackValidation {
           ...(Object.keys(tiers).length ? { tiers } : {}),
           ...(o.slot ? { slot: o.slot as GearSlot } : {}),
           ...(o.starter ? { starter: true } : {}),
+          ...(figure ? { figure } : {}),
         });
       }
     });
   }
   if (errors.length > 0) return { ok: false, errors };
-  return { ok: true, manifest: { format: 1, id: m.id as string, name: (m.name as string).trim(), looks } };
+  return { ok: true, manifest: { format: 1, id: m.id as string, name: (m.name as string).trim(), looks, ...(typeof m.art === 'number' ? { art: m.art } : {}) } };
 }
 
 export interface PackFile {
@@ -132,6 +145,7 @@ export function planPackImport(entries: Record<string, Uint8Array>): PackPlan {
   for (const l of v.manifest.looks) {
     wanted.add(l.image);
     Object.values(l.tiers ?? {}).forEach((p) => wanted.add(p));
+    if (l.figure) [l.figure.head, l.figure.top].forEach((p) => wanted.add(p));
   }
   const errors: string[] = [];
   const files: PackFile[] = [];

@@ -1,38 +1,63 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { adjustFit, DEFAULT_PLACEMENT, figureRect, NO_FIT, placeGear, wornGear } from '../src/ui/gearPlacement';
+import { adjustFit, DEFAULT_PLACEMENT, gestureFit, isShown, NO_FIT, placeGear, wornGear } from '../src/ui/gearPlacement';
 import type { Look } from '../src/engine';
 
-test('gear placement: the figure box is the contain-fitted picture, centred', () => {
-  const r = figureRect(220, 352, 369, 827); // tall figure in a 200:320 box: fits by height
-  assert.ok(Math.abs(r.h - 352) < 0.001);
-  assert.ok(Math.abs(r.x * 2 + r.w - 220) < 0.001);
-  assert.equal(figureRect(200, 320).w, 120); // no picture size: a typical figure box
-});
+const H = 400;
 
 test('gear placement: each slot lands in a sensible part of the figure', () => {
-  const rect = { x: 50, y: 0, w: 100, h: 400 };
-  const at = (slot: Parameters<typeof placeGear>[0]) => placeGear(slot, undefined, rect);
-  const centreY = (slot: Parameters<typeof placeGear>[0]) => at(slot).top + at(slot).size / 2;
-  assert.ok(centreY('head') < centreY('face') && centreY('face') < centreY('body') && centreY('body') < centreY('hands') && centreY('hands') < centreY('feet'));
+  const at = (slot: Parameters<typeof placeGear>[0]) => placeGear(slot, undefined, H);
+  assert.ok(at('head').cy < at('face').cy && at('face').cy < at('body').cy && at('body').cy < at('hands').cy && at('hands').cy < at('feet').cy);
   assert.equal(at('back').behind, true);
   assert.equal(at('weapon').behind, false);
-  assert.ok(Math.abs(at('head').left + at('head').size / 2 - 100) < 0.001, 'head is centred on the figure');
+  assert.equal(at('head').cx, 0, 'head gear is centred on the standing line');
 });
 
 test('gear placement: fits move and resize an item, within limits', () => {
-  const rect = { x: 0, y: 0, w: 100, h: 400 };
-  const base = placeGear('feet', undefined, rect);
-  const moved = placeGear('feet', adjustFit(undefined, { dx: 0.1, dy: -0.05, scaleBy: 2 }), rect);
+  const base = placeGear('feet', undefined, H);
+  const moved = placeGear('feet', adjustFit(undefined, { dx: 0.1, dy: -0.05, scaleBy: 2 }), H);
   assert.ok(moved.size > base.size * 1.99);
-  assert.ok(moved.left + moved.size / 2 > base.left + base.size / 2);
-  assert.ok(moved.top + moved.size / 2 < base.top + base.size / 2);
+  assert.ok(moved.cx > base.cx);
+  assert.ok(moved.cy < base.cy);
   let f = NO_FIT;
   for (let i = 0; i < 100; i++) f = adjustFit(f, { dx: 0.1, scaleBy: 2 });
-  assert.equal(f.dx, 0.8);
-  assert.equal(f.scale, 3);
-  assert.equal(adjustFit(NO_FIT, { scaleBy: 0.001 }).scale, 0.3);
+  assert.equal(f.dx, 1.2);
+  assert.equal(f.scale, 3.5);
+  assert.equal(adjustFit(NO_FIT, { scaleBy: 0.001 }).scale, 0.25);
   assert.ok(DEFAULT_PLACEMENT.head.size > 0);
+});
+
+test('gear placement: turning wraps around and leaves other settings alone', () => {
+  let f = adjustFit({ ...NO_FIT, flip: true }, { rotBy: 170 });
+  f = adjustFit(f, { rotBy: 20 });
+  assert.equal(f.rot, -170);
+  assert.equal(f.flip, true);
+  assert.equal(adjustFit(NO_FIT, { dx: 0.1 }).rot, undefined);
+});
+
+test('gear placement: one finger drags an item exactly as far as the finger went', () => {
+  const before = placeGear('weapon', undefined, H);
+  const after = placeGear('weapon', gestureFit(undefined, [{ x: 100, y: 100 }], [{ x: 130, y: 80 }], H), H);
+  assert.ok(Math.abs(after.cx - before.cx - 30) < 0.3);
+  assert.ok(Math.abs(after.cy - before.cy + 20) < 0.3);
+  assert.equal(after.size, before.size);
+});
+
+test('gear placement: two fingers resize and turn an item', () => {
+  // Fingers 100 apart, level, end up 200 apart and upright around the same middle.
+  const fit = gestureFit(undefined, [{ x: 50, y: 100 }, { x: 150, y: 100 }], [{ x: 100, y: 0 }, { x: 100, y: 200 }], H);
+  assert.equal(fit.scale, 2);
+  assert.equal(fit.rot, 90);
+  assert.equal(fit.dx, 0);
+  assert.equal(fit.dy, 0);
+  assert.deepEqual(gestureFit(fit, [], [], H), fit);
+});
+
+test('gear placement: weapons show on the character, clothing icons only when placed or asked for', () => {
+  assert.equal(isShown('weapon'), true);
+  assert.equal(isShown('hands'), false);
+  assert.equal(isShown('hands', { dx: 0.1, dy: 0, scale: 1 }), true, 'an item placed by hand stays visible');
+  assert.equal(isShown('weapon', { ...NO_FIT, show: false }), false);
 });
 
 test('gear placement: worn gear lists items in slot order and skips missing ones', () => {

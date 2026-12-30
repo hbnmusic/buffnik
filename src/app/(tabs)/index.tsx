@@ -4,7 +4,6 @@ import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { CONFIG, nextStepTier, stepTier } from '@/engine';
 import { activeCharacter } from '@/state/characters';
 import { CharacterView } from '@/ui/CharacterView';
-import { wornGear } from '@/ui/gearPlacement';
 import { useGame } from '@/state/GameProvider';
 import { useWorkout } from '@/state/WorkoutProvider';
 import { describeDrop, shortDate, STAT_NAMES } from '@/ui/format';
@@ -32,7 +31,6 @@ export default function Home() {
   const { state, workouts } = loaded;
   const { level, thisWeek } = state;
   const hero = activeCharacter(loaded.characters);
-  const heroLook = loaded.lookCatalog.find((l) => l.id === hero.lookId) ?? loaded.lookCatalog[0];
   const tier = stepTier(loaded.stepsToday ?? 0);
   const next = nextStepTier(loaded.stepsToday ?? 0);
   const empty = workouts.length === 0 && state.totalXp === 0;
@@ -42,7 +40,7 @@ export default function Home() {
       <Card>
         <View style={{ flexDirection: 'row', gap: 14, alignItems: 'center' }}>
           <Pressable onPress={() => router.push('/character')}>
-            <CharacterView character={hero} look={heroLook} tier={state.buildTier} width={92} gear={wornGear(hero.gear, hero.fit, loaded.lookCatalog)} />
+            <CharacterView character={hero} catalog={loaded.lookCatalog} tier={state.buildTier} width={104} />
           </Pressable>
           <View style={{ flex: 1, gap: 6 }}>
             <Text style={t.h1}>Level {level.level}</Text>

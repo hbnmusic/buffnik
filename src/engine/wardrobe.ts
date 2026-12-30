@@ -4,6 +4,7 @@
  * gives the same look, so replaying the game never changes the wardrobe.
  */
 import { CONFIG } from './config';
+import { ZONES, type FigureShape, type Zone } from '../data/sheet/figure';
 import type { Rarity } from './loot';
 import { hashSeed } from './replay';
 
@@ -29,7 +30,31 @@ export interface Look {
   /** Set for gear items (an icon worn in a slot). Looks without a slot are full outfits. */
   slot?: GearSlot;
   /** Set for looks from an imported art pack: images replace the drawn figure. */
-  pack?: { packId: string; image: string; tiers?: Record<string, string> };
+  pack?: { packId: string; image: string; tiers?: Record<string, string>; figure?: PackFigure };
+  /** One zone of an outfit, collected and worn on its own. Owning all three owns the outfit. */
+  piece?: { outfitId: string; zone: Zone };
+}
+
+/** An outfit picture that can be mixed: its measurements, and the head and top cut out as pictures of their own. */
+export interface PackFigure {
+  shape: FigureShape;
+  head: string;
+  top: string;
+}
+
+/** An outfit that is collected in pieces. */
+export const isMixable = (l: Look): boolean => !l.slot && !l.piece && !!l.pack?.figure;
+export const pieceId = (outfitId: string, zone: Zone): string => `${outfitId}#${zone}`;
+export const ZONE_LABEL: Record<Zone, string> = { head: 'Head', top: 'Top', legs: 'Legs' };
+
+/** Zones of a mixable outfit that are not owned yet. */
+export const missingZones = (outfit: Look, owned: ReadonlySet<string>): Zone[] => (isMixable(outfit) ? ZONES.filter((z) => !owned.has(pieceId(outfit.id, z))) : []);
+
+/** The three pieces of every mixable outfit. A starter outfit's pieces are owned from the start too. */
+export function outfitPieces(catalog: Look[]): Look[] {
+  return catalog.filter(isMixable).flatMap((o) =>
+    ZONES.map((zone) => ({ ...o, id: pieceId(o.id, zone), name: `${o.name} · ${ZONE_LABEL[zone]}`, piece: { outfitId: o.id, zone } })),
+  );
 }
 
 const L = (
@@ -71,8 +96,9 @@ export function lookCoinPrice(rarity: Rarity): number {
   return CONFIG.economy.lookCoinPrices[rarity];
 }
 
-/** Coin price of a catalog entry: gear is cheaper than a full outfit of the same rarity. */
-export function itemCoinPrice(item: Pick<Look, 'rarity' | 'slot'>): number {
+/** Coin price of a catalog entry: gear is cheaper than a full outfit of the same rarity, and a piece is a third of one. */
+export function itemCoinPrice(item: Pick<Look, 'rarity' | 'slot' | 'piece'>): number {
+  if (item.piece) return CONFIG.economy.pieceCoinPrices[item.rarity];
   return item.slot ? CONFIG.economy.gearCoinPrices[item.rarity] : CONFIG.economy.lookCoinPrices[item.rarity];
 }
 
@@ -102,28 +128,46 @@ export interface LookResolution {
 export function resolveLooks(catalog: Look[], events: LookEvent[], fixed: Record<string, string> = {}): LookResolution {
   const owned = new Set(catalog.filter((l) => l.starter).map((l) => l.id));
   const picks: Record<string, string> = { ...fixed };
+  const mixable = catalog.filter(isMixable);
+  const known = new Set(catalog.map((l) => l.id));
+  /** Owning an outfit owns its pieces; owning the last piece completes the outfit. */
+  const settle = () => {
+    for (const o of mixable) {
+      const parts = ZONES.map((z) => pieceId(o.id, z)).filter((id) => known.has(id));
+      if (owned.has(o.id)) parts.forEach((id) => owned.add(id));
+      else if (parts.length > 0 && parts.every((id) => owned.has(id))) owned.add(o.id);
+    }
+  };
+  // With imported art, drops come from it while any of that rarity is left; the drawn looks fill in after.
+  const droppable = catalog.filter((l) => !isMixable(l));
+  settle();
   const sorted = [...events].sort((a, b) => a.date.localeCompare(b.date) || a.eventId.localeCompare(b.eventId));
 
   for (const e of sorted) {
     if (e.kind === 'purchase') {
-      if (e.lookId && catalog.some((l) => l.id === e.lookId)) owned.add(e.lookId);
+      if (e.lookId && known.has(e.lookId)) owned.add(e.lookId);
+      settle();
       continue;
     }
     if (!e.rarity) continue;
     const existing = picks[e.eventId];
     if (existing) {
-      if (catalog.some((l) => l.id === existing)) owned.add(existing);
+      if (known.has(existing)) owned.add(existing);
+      settle();
       continue;
     }
     // Prefer the rolled rarity, then lower ones, then higher, so a drop is never wasted while looks remain.
     const start = ORDER.indexOf(e.rarity);
     const tryOrder = [...ORDER.slice(0, start + 1).reverse(), ...ORDER.slice(start + 1)];
     for (const rarity of tryOrder) {
-      const pool = catalog.filter((l) => l.rarity === rarity && !owned.has(l.id)).sort((a, b) => a.id.localeCompare(b.id));
+      const left = droppable.filter((l) => l.rarity === rarity && !owned.has(l.id)).sort((a, b) => a.id.localeCompare(b.id));
+      const art = left.filter((l) => l.pack);
+      const pool = art.length > 0 ? art : left;
       if (pool.length > 0) {
         const pick = pool[hashSeed(e.eventId) % pool.length].id;
         owned.add(pick);
         picks[e.eventId] = pick;
+        settle();
         break;
       }
     }
