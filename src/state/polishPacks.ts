@@ -3,7 +3,7 @@
  * picture, and outfits are measured so their pieces can be mixed. Runs once per pack, a piece at a time.
  */
 import { ART_VERSION, type PackFile, type PackLook, type PackManifest } from '../data/packs';
-import { parseSheetPath, polishPiece, sheetPath } from '../data/sheet/polish';
+import { parseSheetPath, polishPiece, sheetPath, type PieceFiles } from '../data/sheet/polish';
 import type { PackFigure } from '../engine/wardrobe';
 import { loadPacks, savePacks } from './looks';
 import type { Store } from './store';
@@ -39,15 +39,17 @@ export async function polishPacks(store: Store, io: PackIo, onProgress: (p: Poli
     for (const l of pack.looks) {
       onProgress({ done, total });
       await io.pause();
+      let f: PieceFiles | null = null;
       try {
-        const f = polishPiece(await io.read(pack.id, l.image), l.image, newPath(l), !l.slot && !l.tiers);
-        if (f) {
-          io.write(pack.id, f.files);
-          changed.set(l.id, { from: l.image, image: f.image, figure: f.figure });
-          if (f.image !== l.image) obsolete.push(l.image);
-        }
+        f = polishPiece(await io.read(pack.id, l.image), l.image, newPath(l), !l.slot && !l.tiers);
       } catch {
         // Not a PNG, or unreadable: the look keeps the picture it has.
+      }
+      if (f) {
+        // If this fails (a full disk), the pack is not marked as done and is tried again the next time the app opens.
+        io.write(pack.id, f.files);
+        changed.set(l.id, { from: l.image, image: f.image, figure: f.figure });
+        if (f.image !== l.image) obsolete.push(l.image);
       }
       done++;
     }

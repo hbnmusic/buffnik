@@ -7,7 +7,8 @@ import { planPackZip, type PackFile, type PackManifest } from './packs';
 export function writePackFiles(packId: string, files: PackFile[], replace: boolean): void {
   const dir = new Directory(Paths.document, 'packs', packId);
   if (replace && dir.exists) dir.delete();
-  dir.create({ intermediates: true, overwrite: true });
+  // Not `overwrite`: on a folder that has files in it, that fails.
+  if (!dir.exists) dir.create({ intermediates: true });
   for (const f of files) {
     const file = new File(dir, ...f.path.split('/'));
     file.create({ intermediates: true, overwrite: true });

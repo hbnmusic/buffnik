@@ -9,6 +9,7 @@
 - **Place gear with your fingers.** Drag to move, two fingers to resize and turn, plus Flip and Move behind. Weapons, back items and accessories are drawn on the character; hats, gloves and boots are worn but not drawn unless you press Show (or had already placed them).
 - **Sharper art.** The background colour is now taken out of every edge pixel instead of leaving a pink rim, glows and holes in items are kept, and sheets are no longer shrunk on import. Art you already imported is cleaned up once, the first time this version opens.
 - **Import one large figure:** a new character, a new outfit, or a sharper picture of an outfit you have. A sheet can also be imported again to replace its pictures, keeping everything you own.
+- **Fixed:** adding another sheet to a pack you already had failed when saving its pictures.
 - **Prompts for Gemini are in the app** (Hero, Characters): one large figure, a new hero from scratch, a whole sheet, and names for a sheet.
 - Character slots, names, looks of the drawn figure and art packs moved to Characters, at the top right of Hero. The Shop shows a wardrobe strip that opens on the Hero screen.
 

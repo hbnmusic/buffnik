@@ -188,6 +188,7 @@ texts hero-sharpening
 for _ in $(seq 1 60); do ui; grep -q 'Sharpening' ui.xml || break; sleep 1; done
 echo "sharpening took about $(( $(date +%s) - T0 )) s including screen reads"
 sql "SELECT key, length(value), json_extract(value,'\\\$[0].art'), json_extract(value,'\\\$[0].looks[3].image') FROM meta WHERE key='packs';"
+echo "(the last field above should be s1/r1-outfit-3.png)"
 adb shell ls /data/data/com.buffnik.app/files/packs/test/s1 | tr '\n' ' '; echo
 texts hero-sharpened
 tap_desc "Top slot"; sleep 1
@@ -197,7 +198,7 @@ tap_desc "Legs slot"; sleep 1
 tap_desc "Outfit 2 · Legs"; sleep 2
 texts hero-mixed
 tap_desc "Head slot"; sleep 1
-tap_desc "Outfit 3 · Head"; sleep 2
+tap_desc "Outfit 1 · Head"; sleep 2
 texts hero-tryon
 tap_desc "Stop trying it on"; sleep 1
 tap_desc "Extra slot"; sleep 1
@@ -209,6 +210,7 @@ adb shell input swipe 95 150 215 230 600; sleep 2
 adb exec-out screencap -p > shots/hero-dragged.png
 tap_text "Bigger"; tap_text "Turn right"; tap_text "Flip"; tap_text "Move behind"; sleep 2
 texts hero-adjusted
+adb shell input swipe 160 560 160 420 250; sleep 1
 tap_text "Done"; sleep 2
 link "buffnik://"
 texts home-hero
@@ -220,6 +222,23 @@ tap_text "One figure"; sleep 2
 texts import-figure
 tap_text "Sharper picture"; sleep 2
 texts import-sharper
+echo "=== import the same sheet again over the old pictures ==="
+adb shell am force-stop com.buffnik.app; sleep 2
+link "buffnik://import-sheet?image=$APP/cache/sheet-aa.png"
+sleep 6
+tap_text "Test"; sleep 1
+tap_text "Replace pictures of sheet 1"; sleep 1
+texts import-replace
+for _ in 1 2 3 4; do ui; grep -q 'text="Cut the sheet"' ui.xml && break; adb shell input swipe 160 520 160 200 300; sleep 1; done
+tap_text "Cut the sheet"
+for _ in $(seq 1 40); do ui; grep -q 'pieces found' ui.xml && break; sleep 1; done
+scroll_down
+tap_text "Import [0-9]* pieces"
+for _ in $(seq 1 40); do ui; grep -q -i 'text="see it"' ui.xml && break; sleep 1; done
+texts import-replaced
+tap_text "SEE IT" || tap_text "See it"; sleep 5
+texts hero-replaced
+adb shell ls $APP/files/packs/test/s1 | tr '\n' ' ' | cut -c1-300; echo
 echo "=== app still running? ==="
 adb shell pidof com.buffnik.app || echo "NOT RUNNING"
 adb logcat -d > emulator-logcat-flow.txt

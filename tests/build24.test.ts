@@ -271,6 +271,8 @@ test('polish: an old pack is measured and cleaned once, and ids stay the same', 
     remove: (_: string, paths: string[]) => paths.forEach((p) => files.delete(p)),
     pause: async () => undefined,
   };
+  await assert.rejects(polishPacks(store, { ...io, write: () => { throw new Error('disk full'); } }, () => undefined));
+  assert.ok(needsPolish((await loadPacks(store))[0]), 'a failed write is tried again next time');
   assert.equal(await polishPacks(store, io, (p) => steps.push(p.done)), 1);
   const [now] = await loadPacks(store);
   assert.equal(now.art, ART_VERSION);
