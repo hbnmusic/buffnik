@@ -232,6 +232,8 @@ export interface SheetInPack {
   sheet: number;
   figures: number;
   items: number;
+  /** The highest item number, which counts items left out at import too. */
+  last: number;
 }
 
 /** The sheets a pack was made from. */
@@ -240,9 +242,11 @@ export function sheetsInPack(pack: PackManifest | undefined): SheetInPack[] {
   for (const l of pack?.looks ?? []) {
     const at = parseSheetPath(l.image);
     if (!at) continue;
-    const s = by.get(at.sheet) ?? { sheet: at.sheet, figures: 0, items: 0 };
-    if (at.kind === 'item') s.items++;
-    else s.figures++;
+    const s = by.get(at.sheet) ?? { sheet: at.sheet, figures: 0, items: 0, last: 0 };
+    if (at.kind === 'item') {
+      s.items++;
+      s.last = Math.max(s.last, at.number);
+    } else s.figures++;
     by.set(at.sheet, s);
   }
   return [...by.values()].sort((a, b) => a.sheet - b.sheet);

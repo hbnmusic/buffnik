@@ -62,7 +62,7 @@ export default function Shop() {
   const wardrobeTile = (l: Look) => {
     const offer = offerFor(l, lookCatalog, owned)!;
     return (
-      <Pressable key={l.id} accessibilityLabel={`Try on ${l.name}`} onPress={() => router.push({ pathname: '/character', params: { try: l.id } })} style={{ width: 96, gap: 3, alignItems: 'center' }}>
+      <Pressable key={l.id} accessibilityLabel={`Try on ${l.name}`} onPress={() => router.push({ pathname: '/character', params: { try: l.id, at: String(Date.now()) } })} style={{ width: 96, gap: 3, alignItems: 'center' }}>
         <ItemIcon look={l} size={96} character={hero} missing={offer.missing.length < 3 ? offer.missing : []} />
         <Text style={{ color: RARITY_COLOR[l.rarity], fontSize: 12, fontWeight: '600', textAlign: 'center' }} numberOfLines={1}>{l.name}</Text>
         <Text style={{ color: offer.price <= state.coins ? C.gold : C.faint, fontSize: 11 }}>

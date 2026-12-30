@@ -213,7 +213,7 @@ test('wearing: pieces mix, a full match becomes the outfit, and unowned pieces a
 test('replace: a new cut of the same sheet keeps every look’s id and rarity and only swaps pictures', () => {
   const pack = testPack();
   const pieces = [asPiece(doll(0.61), 'character'), asPiece(doll(0.71), 'outfit', 1), asPiece(doll(0.66), 'outfit', 2), asPiece(disc(), 'item', 1), asPiece(disc(), 'item', 2)];
-  assert.deepEqual(sheetsInPack(pack), [{ sheet: 1, figures: 3, items: 2 }]);
+  assert.deepEqual(sheetsInPack(pack), [{ sheet: 1, figures: 3, items: 2, last: 2 }]);
   assert.equal(sameSheet(pack, pieces), 1);
   assert.equal(sameSheet(pack, pieces.slice(1)), null);
   const r = planSheetPack(pieces, { packId: pack.id, packName: pack.name, list: parseSheetList(''), existing: pack, replaceSheet: 1 });

@@ -20,7 +20,7 @@ const SLOT_NAME: Record<GearSlot, string> = { head: 'head', face: 'face', body: 
 
 export default function HeroTab() {
   const { loaded, saveCharacterBook, purchaseLook, polishing } = useGame();
-  const { try: wanted } = useLocalSearchParams<{ try?: string }>();
+  const { try: wanted, at } = useLocalSearchParams<{ try?: string; at?: string }>();
   const window = useWindowDimensions();
   const [filter, setFilter] = useState<Filter>('sets');
   const [selected, setSelected] = useState<string | null>(null);
@@ -33,8 +33,9 @@ export default function HeroTab() {
 
   // Opened from the shop with something to try on.
   const [handled, setHandled] = useState<string | undefined>(undefined);
-  if (loaded && wanted !== handled) {
-    setHandled(wanted);
+  const request = wanted ? `${wanted}@${at ?? ''}` : undefined;
+  if (loaded && request !== handled) {
+    setHandled(request);
     const look = loaded.lookCatalog.find((l) => l.id === wanted);
     if (look) {
       setFilter(filterOf(look));

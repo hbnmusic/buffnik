@@ -208,6 +208,8 @@ export default function ImportSheet() {
   const items = result?.pieces.filter((p) => p.kind === 'item') ?? [];
   const warnings = result ? (mode === 'figure' ? result.warnings : [...result.warnings, ...listWarnings(list, result.pieces)]) : [];
   const repeat = result && mode === 'sheet' && replace === null ? sameSheet(existing, result.pieces) : null;
+  const old = replace === null ? undefined : sheets.find((x) => x.sheet === replace);
+  const shifted = result && old && items.length !== old.last ? `Sheet ${old.sheet} had ${old.last} items and this cut found ${items.length}, so pictures may land on the wrong items. Try Split more or Merge more until the numbers match.` : null;
   const kept = result ? result.pieces.filter((p) => !removed.has(pieceKey(p))).length : 0;
 
   const tile = (p: Piece) => {
@@ -363,6 +365,7 @@ export default function ImportSheet() {
           {warnings.map((w) => (
             <Text key={w} style={t.error}>{w}</Text>
           ))}
+          {shifted ? <Text style={t.error}>{shifted}</Text> : null}
           {repeat !== null ? <Text style={t.error}>This looks like sheet {repeat} of {existing?.name} again. Choose &quot;Replace pictures of sheet {repeat}&quot; above, or you will have everything twice.</Text> : null}
           <Text style={t.small}>Tap a piece to leave it out (for example a stray mark). Items keep their list number.</Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, justifyContent: 'space-between' }}>

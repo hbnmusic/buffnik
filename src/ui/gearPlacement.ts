@@ -29,7 +29,6 @@ export interface Placement {
   y: number;
   /** Side of the square the icon is fitted into, in figure heights. */
   size: number;
-  rot?: number;
   behind?: boolean;
   show?: boolean;
 }
@@ -37,15 +36,16 @@ export interface Placement {
 /** dx was once a fraction of the figure's width; keeping that unit keeps saved positions where they were. */
 const ASPECT = 0.45;
 
+/** Saved adjustments are relative to these, so changing one would move items people placed by hand. */
 export const DEFAULT_PLACEMENT: Record<GearSlot, Placement> = {
-  head: { x: 0, y: 0.05, size: 0.15 },
+  head: { x: 0, y: 0.06, size: 0.14 },
   face: { x: 0, y: 0.1, size: 0.11 },
   body: { x: 0, y: 0.32, size: 0.3 },
-  hands: { x: 0, y: 0.46, size: 0.24 },
-  feet: { x: 0, y: 0.92, size: 0.22 },
-  back: { x: 0.16, y: 0.3, size: 0.32, behind: true, show: true },
-  weapon: { x: 0.21, y: 0.52, size: 0.42, show: true },
-  accessory: { x: -0.24, y: 0.2, size: 0.17, show: true },
+  hands: { x: 0, y: 0.44, size: 0.28 },
+  feet: { x: 0, y: 0.92, size: 0.24 },
+  back: { x: 0.18, y: 0.4, size: 0.3, behind: true, show: true },
+  weapon: { x: 0.18, y: 0.62, size: 0.36, show: true },
+  accessory: { x: -0.19, y: 0.2, size: 0.2, show: true },
 };
 
 /** A fit without `show` was made by placing the item, so the item is meant to be seen. */
@@ -69,7 +69,7 @@ export function placeGear(slot: GearSlot, fit: GearFit | undefined, figureHeight
     cx: (p.x + f.dx * ASPECT) * figureHeight,
     cy: (p.y + f.dy) * figureHeight,
     size: p.size * f.scale * figureHeight,
-    rot: (p.rot ?? 0) + (f.rot ?? 0),
+    rot: f.rot ?? 0,
     flip: !!f.flip,
     behind: isBehind(slot, fit),
   };
