@@ -37,6 +37,9 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - name: Launch in emulator
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          # all, or hero for only the character and art part
+          FLOW: all
         with:
           api-level: 34
           arch: x86_64
