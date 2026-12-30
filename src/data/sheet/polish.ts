@@ -32,7 +32,8 @@ export function polishPiece(bytes: Uint8Array, current: string, path: string, is
   const img = decodePng(bytes);
   const key = leftoverKey(img);
   if (key) return pieceFiles(trim(matte(img, key, true)), path, isFigure);
-  const f = pieceFiles(img, path, isFigure);
+  // The picture stays, so its extra pictures are named after it.
+  const f = pieceFiles(img, current.replace(/\.[a-z]+$/i, '.png'), isFigure);
   return f.figure ? { ...f, image: current, files: f.files.slice(1) } : null;
 }
 

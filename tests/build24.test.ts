@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { STARTER_LOOKS, ZONE_LABEL, itemCoinPrice, pieceId, resolveLooks, type Look, type LookEvent } from '../src/engine';
-import { ART_VERSION, validateManifest, type PackManifest } from '../src/data/packs';
+import { ART_VERSION, packPaths, validateManifest, type PackManifest } from '../src/data/packs';
 import { measureFigure, mixLayers, zonePictures, ZONES } from '../src/data/sheet/figure';
 import { keyFor, leftoverKey, matte } from '../src/data/sheet/matte';
 import { parseSheetList, planFigure, planSheetPack, sameSheet, sheetsInPack } from '../src/data/sheet/plan';
@@ -281,4 +281,17 @@ test('polish: an old pack is measured and cleaned once, and ids stay the same', 
   assert.ok(validateManifest(now).ok);
   assert.equal(steps.length, old.looks.length);
   assert.equal(await polishPacks(store, io, () => assert.fail('nothing left to do')), 0);
+
+  // Then the same sheet is imported again over it. Every picture the pack uses must still be there afterwards.
+  let pack = now;
+  for (let round = 0; round < 2; round++) {
+    const again = planSheetPack(cut, { packId: 'old', packName: 'Old', list: parseSheetList(''), existing: pack, replaceSheet: 1 });
+    assert.ok(again.ok);
+    if (!again.ok) return;
+    again.plan.files.forEach((f) => files.set(f.path, f.bytes));
+    again.plan.obsolete.forEach((p) => files.delete(p));
+    pack = again.plan.manifest;
+    assert.deepEqual([...packPaths(pack)].filter((p) => !files.has(p)), []);
+    assert.equal(files.size, packPaths(pack).size, 'and nothing is left over');
+  }
 });

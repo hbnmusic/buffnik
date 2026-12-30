@@ -123,6 +123,10 @@ export interface PackFile {
   bytes: Uint8Array;
 }
 
+/** Every file a pack uses. */
+export const packPaths = (m: PackManifest): Set<string> =>
+  new Set(m.looks.flatMap((l) => [l.image, ...Object.values(l.tiers ?? {}), ...(l.figure ? [l.figure.head, l.figure.top] : [])]));
+
 export type PackPlan = { ok: true; manifest: PackManifest; files: PackFile[] } | { ok: false; errors: string[] };
 
 /** From the unzipped entries (path to bytes): find pack.json, validate it, and collect the image files it uses. */
@@ -141,12 +145,7 @@ export function planPackImport(entries: Record<string, Uint8Array>): PackPlan {
   const v = validateManifest(json);
   if (!v.ok) return v;
 
-  const wanted = new Set<string>();
-  for (const l of v.manifest.looks) {
-    wanted.add(l.image);
-    Object.values(l.tiers ?? {}).forEach((p) => wanted.add(p));
-    if (l.figure) [l.figure.head, l.figure.top].forEach((p) => wanted.add(p));
-  }
+  const wanted = packPaths(v.manifest);
   const errors: string[] = [];
   const files: PackFile[] = [];
   let total = 0;

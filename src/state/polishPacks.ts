@@ -2,7 +2,7 @@
  * Brings packs imported by an older version up to the current cut-out: leftover background is taken out of every
  * picture, and outfits are measured so their pieces can be mixed. Runs once per pack, a piece at a time.
  */
-import { ART_VERSION, type PackFile, type PackLook, type PackManifest } from '../data/packs';
+import { ART_VERSION, packPaths, type PackFile, type PackLook, type PackManifest } from '../data/packs';
 import { parseSheetPath, polishPiece, sheetPath, type PieceFiles } from '../data/sheet/polish';
 import type { PackFigure } from '../engine/wardrobe';
 import { loadPacks, savePacks } from './looks';
@@ -49,7 +49,7 @@ export async function polishPacks(store: Store, io: PackIo, onProgress: (p: Poli
         // If this fails (a full disk), the pack is not marked as done and is tried again the next time the app opens.
         io.write(pack.id, f.files);
         changed.set(l.id, { from: l.image, image: f.image, figure: f.figure });
-        if (f.image !== l.image) obsolete.push(l.image);
+        obsolete.push(l.image, ...(l.figure ? [l.figure.head, l.figure.top] : []));
       }
       done++;
     }
@@ -63,7 +63,7 @@ export async function polishPacks(store: Store, io: PackIo, onProgress: (p: Poli
     });
     const same = current.looks.every((l) => pack.looks.some((o) => o.id === l.id && o.image === l.image));
     await savePacks(store, now.map((p) => (p === current ? { ...current, looks, ...(same ? { art: ART_VERSION } : {}) } : p)));
-    const used = new Set(looks.flatMap((l) => [l.image, ...Object.values(l.tiers ?? {})]));
+    const used = packPaths({ ...current, looks });
     io.remove(pack.id, obsolete.filter((p) => !used.has(p)));
   }
   return packs.length;

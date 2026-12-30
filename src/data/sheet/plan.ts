@@ -3,7 +3,7 @@
  * Pure; the device layer writes the files and stores the manifest.
  */
 import { GEAR_SLOTS, type GearSlot } from '../../engine/wardrobe';
-import { ART_VERSION, RARITIES, validateManifest, type PackFile, type PackLook, type PackManifest, type PackRarity } from '../packs';
+import { ART_VERSION, packPaths, RARITIES, validateManifest, type PackFile, type PackLook, type PackManifest, type PackRarity } from '../packs';
 import { parseSheetPath, pieceFiles, sheetPath, type SheetPath } from './polish';
 import { DEFAULT_SLICE, prepareSheet, sliceSheet, type Piece, type SliceOptions, type SliceResult } from './slicer';
 
@@ -188,7 +188,7 @@ export function planSheetPack(pieces: Piece[], o: PlanOptions): SheetPlanResult 
   const manifest: PackManifest = { format: 1, id: o.packId, name: o.existing?.name ?? o.packName, looks: [...existing.map((l) => updated.get(l.id) ?? l), ...looks], ...(!o.existing || o.existing.art === ART_VERSION ? { art: ART_VERSION } : {}) };
   const v = validateManifest(manifest);
   if (!v.ok) return v;
-  return { ok: true, plan: { manifest: v.manifest, files, added, replaced: updated.size, obsolete, baseLookId, baseLookName } };
+  return { ok: true, plan: { manifest: v.manifest, files, added, replaced: updated.size, obsolete: unused(obsolete, v.manifest), baseLookId, baseLookName } };
 }
 
 export { GEAR_SLOTS };
@@ -226,6 +226,12 @@ export function sliceAuto(source: Parameters<typeof prepareSheet>[0], list: Shee
     if (miss === 0) break;
   }
   return { result: best!.result, gap: best!.gap };
+}
+
+/** Of the files a change leaves behind, the ones the pack really does not use any more. */
+function unused(paths: string[], manifest: PackManifest): string[] {
+  const used = packPaths(manifest);
+  return paths.filter((p) => !used.has(p));
 }
 
 export interface SheetInPack {
@@ -274,5 +280,5 @@ export function planFigure(piece: Piece, target: FigureTarget): SheetPlanResult 
   const next: PackLook = { ...rest, image: f.image, ...(f.figure ? { figure: f.figure } : {}) };
   const v = validateManifest({ ...target.pack, looks: target.pack.looks.map((l) => (l === look ? next : l)) });
   if (!v.ok) return v;
-  return { ok: true, plan: { manifest: v.manifest, files: f.files, added: { character: false, outfits: 0, items: 0 }, replaced: 1, obsolete: [look.image, ...(old ? [old.head, old.top] : [])] } };
+  return { ok: true, plan: { manifest: v.manifest, files: f.files, added: { character: false, outfits: 0, items: 0 }, replaced: 1, obsolete: unused([look.image, ...(old ? [old.head, old.top] : [])], v.manifest) } };
 }
