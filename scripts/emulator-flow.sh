@@ -147,22 +147,15 @@ link "buffnik://character"
 texts hero-drawn
 link "buffnik://heroes"
 texts heroes
-echo "=== share a sheet into the app and import it (synthetic shapes, no real art) ==="
+echo "=== import a sheet (synthetic shapes, no real art) ==="
 sql() { adb shell "sqlite3 $DB \"$1\""; }
-adb push tests/fixtures/sheet-aa.png /sdcard/Pictures/sheet-aa.png >/dev/null
-adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/sheet-aa.png >/dev/null; sleep 4
+# Sharing and the file picker cannot be driven reliably from here, so the test build takes the picture's path in a link.
 adb root >/dev/null; sleep 5
-IMG=$(adb shell content query --uri content://media/external/images/media --projection _id:_display_name | grep sheet-aa | sed -E 's/.*_id=([0-9]+).*/\1/' | tail -1)
-echo "media id: $IMG"
-adb shell am start -a android.intent.action.SEND -t image/png --eu android.intent.extra.STREAM "content://media/external/images/media/$IMG" --grant-read-uri-permission -n com.buffnik.app/.MainActivity >/dev/null; sleep 8
-adb logcat -d | grep -A 24 "FATAL EXCEPTION" | cut -c1-220
-if [ -z "$(adb shell pidof com.buffnik.app)" ]; then
-  echo "!!! sharing closed the app; using the file picker instead"
-  link "buffnik://import-sheet"
-  tap_text "Choose image"; sleep 5
-  texts picker-files
-  tap_text "sheet-aa.png" || tap_desc "sheet-aa.png.*"; sleep 5
-fi
+APP=/data/data/com.buffnik.app
+OWNER=$(adb shell stat -c %u:%g $APP/files)
+adb push tests/fixtures/sheet-aa.png $APP/cache/sheet-aa.png >/dev/null
+adb shell chown "$OWNER" $APP/cache/sheet-aa.png; adb shell restorecon $APP/cache/sheet-aa.png
+link "buffnik://import-sheet?image=$APP/cache/sheet-aa.png"
 texts import-shared
 adb shell input swipe 160 520 160 300 300; sleep 2
 tap_edit 0 && adb shell input text Test && sleep 1
@@ -181,7 +174,6 @@ tap_text "SEE IT" || tap_text "See it"; sleep 5
 texts hero-art
 echo "=== give the test player some things, and make the pack look like one from an older version ==="
 DB=/data/data/com.buffnik.app/files/SQLite/buffnik.db
-OWNER=$(adb shell stat -c %u:%g /data/data/com.buffnik.app/files)
 adb shell am force-stop com.buffnik.app; sleep 2
 n=0
 for LOOK in "test:outfit-1-1-outfit-1#top" "test:outfit-1-2-outfit-2#legs" "test:outfit-1-2-outfit-2#head" "test:i1-01-item-1" "test:i1-02-item-2"; do

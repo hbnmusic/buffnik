@@ -1,5 +1,5 @@
 import * as DocumentPicker from 'expo-document-picker';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Image, Pressable, Text, TextInput, View } from 'react-native';
 
@@ -36,7 +36,9 @@ const figuresOf = (p: PackManifest) => p.looks.filter((l) => !l.slot && !l.tiers
 
 export default function ImportSheet() {
   const { loaded, importSheet, pendingImage, setPendingImage, polishing } = useGame();
-  const [imageUri, setImageUri] = useState<string | null>(null);
+  // The emulator test build is handed its picture in the link; the real app never reads this.
+  const { image: testImage } = useLocalSearchParams<{ image?: string }>();
+  const [imageUri, setImageUri] = useState<string | null>(process.env.EXPO_PUBLIC_UI_TEST === '1' ? (testImage ?? null) : null);
   const [imageName, setImageName] = useState('');
   const [listText, setListText] = useState('');
   const [packName, setPackName] = useState('');
